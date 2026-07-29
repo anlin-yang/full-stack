@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+MVNW_REPOURL="${MVNW_REPOURL:-https://repo.maven.apache.org/maven2}"
+WRAPPER_VERSION="3.3.4"
+WRAPPER_JAR=".mvn/wrapper/maven-wrapper.jar"
+
+case "$(uname)" in
+  CYGWIN*|MINGW*) MAVEN_PROJECT_BASEDIR="$(cygpath --windows "$(dirname "$0")")" ;;
+  *) MAVEN_PROJECT_BASEDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" ;;
+esac
+
+if [ ! -f "$MAVEN_PROJECT_BASEDIR/$WRAPPER_JAR" ]; then
+  mkdir -p "$MAVEN_PROJECT_BASEDIR/.mvn/wrapper"
+  if command -v curl >/dev/null 2>&1; then
+    curl --fail --location --silent --show-error \
+      "$MVNW_REPOURL/org/apache/maven/wrapper/maven-wrapper/$WRAPPER_VERSION/maven-wrapper-$WRAPPER_VERSION.jar" \
+      --output "$MAVEN_PROJECT_BASEDIR/$WRAPPER_JAR"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q \
+      "$MVNW_REPOURL/org/apache/maven/wrapper/maven-wrapper/$WRAPPER_VERSION/maven-wrapper-$WRAPPER_VERSION.jar" \
+      -O "$MAVEN_PROJECT_BASEDIR/$WRAPPER_JAR"
+  else
+    echo "curl or wget is required to download Maven Wrapper" >&2
+    exit 1
+  fi
+fi
+
+cd "$MAVEN_PROJECT_BASEDIR"
+
+exec java ${MAVEN_OPTS:-} \
+  -classpath "$MAVEN_PROJECT_BASEDIR/$WRAPPER_JAR" \
+  "-Dmaven.multiModuleProjectDirectory=$MAVEN_PROJECT_BASEDIR" \
+  org.apache.maven.wrapper.MavenWrapperMain "$@"

@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+!deploy/compose/.env.production.example
+.idea/
+.pnpm-store/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+**/target/
+**/node_modules/
+web/dist/
+web/playwright-report/
+web/test-results/
+*.tsbuildinfo
+*.log

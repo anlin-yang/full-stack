@@ -1,0 +1,12 @@
+{
+  "name": "fullstack",
+  "image": "mcr.microsoft.com/devcontainers/java:1-21-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "forwardPorts": [5173, 8080, 3306],
+  "postCreateCommand": "corepack enable && cd web && pnpm install --frozen-lockfile"
+}
