@@ -1,6 +1,6 @@
 # Full Stack Starter
 
-这是依据 [`随意.md`](./随意.md) 落地的全栈基线：React + Vite + TypeScript、Java 21 + Spring Boot 4.0、MyBatis、Flyway、MySQL 8.4、Cookie Session、OpenAPI、Docker、Nginx 和 GitHub Actions。
+这是依据 [`全栈技术方案.md`](./全栈技术方案.md) 落地的全栈基线：React + Vite + TypeScript、Java 21 + Spring Boot 4.0、MyBatis、Flyway、MySQL 8.4、Cookie Session、OpenAPI、Docker、Nginx 和 GitHub Actions。
 
 仓库内已经包含一个最小纵向切片：页面读取后端健康状态、注册/登录/退出、读取当前用户，数据由 Flyway 建表并经 MyBatis 写入 MySQL。它不是业务产品模板，而是后续按业务模块扩展的可靠起点。
 
