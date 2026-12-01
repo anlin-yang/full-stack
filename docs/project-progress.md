@@ -142,5 +142,6 @@ CD 不会因为普通 `git push` 自动发布。生产发布需要手动触发�
 - CD 详解：[`cd-guide.md`](cd-guide.md)
 - 部署运维：[`deployment.md`](deployment.md)
 - 概念与排错：[`concepts-and-troubleshooting.md`](concepts-and-troubleshooting.md)
+- 项目待办：[`todo.md`](todo.md)
 - 本地开发：[`local-development.md`](local-development.md)
 - 高层技术方案：[`../全栈技术方案.md`](../全栈技术方案.md)

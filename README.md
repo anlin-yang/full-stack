@@ -16,6 +16,7 @@
 | [`docs/cd-guide.md`](docs/cd-guide.md) | 镜像如何从 Runner 到 ACR，再部署到 ECS |
 | [`docs/deployment.md`](docs/deployment.md) | 发布、验收、日志、回滚、换机和生产检查命令 |
 | [`docs/concepts-and-troubleshooting.md`](docs/concepts-and-troubleshooting.md) | Docker、Compose、SCP、CA、RDS SSL、MySQL Schema 等概念与排错 |
+| [`docs/todo.md`](docs/todo.md) | HTTPS、域名、机器迁移、目录标准化、安全和工程优化待办 |
 | [`docs/local-development.md`](docs/local-development.md) | 在开发机安装、启动和调试项目 |
 | [`全栈技术方案.md`](./全栈技术方案.md) | 项目长期技术边界、取舍和演进方向 |
 
