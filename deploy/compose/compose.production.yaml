@@ -9,6 +9,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:?Set the RDS username}
       DB_PASSWORD: ${DB_PASSWORD:?Set the RDS password}
       APP_VERSION: ${APP_VERSION:?Set the release commit SHA}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       TZ: Asia/Shanghai
       JAVA_TOOL_OPTIONS: >-
         -Xms256m -Xmx640m

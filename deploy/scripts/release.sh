@@ -28,12 +28,19 @@ render_env_file() {
     printf 'DB_URL=%s\n' "$(dotenv_quote "$DB_URL")"
     printf 'DB_USERNAME=%s\n' "$(dotenv_quote "$DB_USERNAME")"
     printf 'DB_PASSWORD=%s\n' "$(dotenv_quote "$DB_PASSWORD")"
+    printf 'SESSION_COOKIE_SECURE=%s\n' "$(dotenv_quote "$SESSION_COOKIE_SECURE")"
   } > "$temp_file"
   mv "$temp_file" "$env_file"
   chmod 600 "$env_file"
 }
 
-runtime_variables=(API_IMAGE WEB_IMAGE APP_VERSION DB_URL DB_USERNAME DB_PASSWORD)
+SESSION_COOKIE_SECURE="${SESSION_COOKIE_SECURE:-false}"
+if [[ "$SESSION_COOKIE_SECURE" != "true" && "$SESSION_COOKIE_SECURE" != "false" ]]; then
+  echo "SESSION_COOKIE_SECURE 必须是 true 或 false" >&2
+  exit 1
+fi
+
+runtime_variables=(API_IMAGE WEB_IMAGE APP_VERSION DB_URL DB_USERNAME DB_PASSWORD SESSION_COOKIE_SECURE)
 missing_variables=()
 for variable_name in "${runtime_variables[@]}"; do
   if [[ -z "${!variable_name:-}" ]]; then

@@ -7,7 +7,7 @@
 ## 1. 当前交付链路
 
 ```text
-Pull Request / main
+Pull Request / master
 → GitHub Actions CI 完整检查
 → Actions 中手动运行 Release production
 → Runner 构建 api/web linux/amd64 镜像
@@ -126,6 +126,7 @@ Repository Settings → Environments → `production`。
 | `ECS_USER` | 部署用户；当前为 root，后续应改最小权限用户 |
 | `DB_URL` | RDS JDBC 内网 URL |
 | `DB_USERNAME` | RDS 应用账号 |
+| `SESSION_COOKIE_SECURE` | 当前 HTTP Demo 为 `false`；启用 HTTPS 后改为 `true` |
 
 ### Secrets
 
@@ -139,11 +140,11 @@ Repository Settings → Environments → `production`。
 
 ## 6. 正常发布
 
-1. 确认目标 Commit 已进入 `main`；
-2. 确认对应 main CI 的 `web`、`api`、`images` 全部成功；
+1. 确认目标 Commit 已进入 `master`；
+2. 确认对应 master CI 的 `web`、`api`、`images` 全部成功；
 3. 打开 GitHub Actions；
 4. 选择 `Release production`；
-5. 点击 `Run workflow`，分支选择 `main`；
+5. 点击 `Run workflow`，分支选择 `master`；
 6. 如配置审批，完成 production Environment 审批；
 7. 等待 `publish` Job 完成。
 
@@ -278,7 +279,9 @@ PROJECT_DIR=/opt/fullstack \
 
 ## 11. HTTPS
 
-当前只监听 HTTP 80。生产配置的 Session Cookie 为 `Secure`，因此在没有 HTTPS 时，页面和状态接口可用，但真实登录流程不能作为正式生产验收。
+当前只监听 HTTP 80。正式生产设计要求 Session Cookie 为 `Secure`，但在没有 HTTPS 时浏览器无法正常维持这种 Cookie，因此真实登录流程不能使用该设置。
+
+为验证当前 HTTP Demo，CD 会读取 `SESSION_COOKIE_SECURE`。当前应设为 `false`；HTTPS 完成后必须改回 `true` 并重新发布。
 
 可选路径：
 

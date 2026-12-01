@@ -236,6 +236,12 @@ docker compose --env-file .env.production -f compose.production.yaml ps
 
 容器状态为 `Up` 只说明主进程已启动，不保证 Nginx 已完成初始化并能稳定响应。解决方式是使用健康检查和有上限的重试，而不是固定猜测一个 sleep 时间。
 
+### 注册后页面提示“请先登录”
+
+注册接口已经成功写入 `app_user`，随后登录也在服务端创建了 Session；但生产 Profile 把 Session Cookie 标记为 `Secure`，浏览器通过纯 HTTP 访问时不会正常保存/发送该 Cookie。紧接着调用 `/api/auth/me` 得到 401，页面最终显示“请先登录”，看起来像注册失败。
+
+本地没有问题，是因为 local Profile 的 Cookie `secure=false`。当前 HTTP Demo 通过 `SESSION_COOKIE_SECURE=false` 明确兼容；完成 HTTPS 后必须改为 `true`。这类问题说明“数据库写入成功”“服务端登录成功”和“浏览器持有登录状态”是三段不同链路，应分别验证。
+
 ### 网络可达不等于数据库可登录
 
 `/dev/tcp/host/3306` 成功只证明 DNS、路由、白名单和端口基本可达。还需要 MySQL 客户端验证账号、密码、目标数据库、授权和 SSL 模式。

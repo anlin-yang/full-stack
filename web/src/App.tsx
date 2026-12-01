@@ -1,19 +1,27 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { api, CurrentUser, SystemStatus } from './api'
+import { api, BlogPost, CurrentUser, SystemStatus } from './api'
 import './styles.css'
 
 type Mode = 'login' | 'register'
+type MemberView = 'account' | 'editor'
 
 export default function App() {
   const [status, setStatus] = useState<SystemStatus | null>(null)
   const [user, setUser] = useState<CurrentUser | null>(null)
   const [mode, setMode] = useState<Mode>('register')
+  const [memberView, setMemberView] = useState<MemberView>('account')
+  const [posts, setPosts] = useState<BlogPost[]>([])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     void api.status().then(setStatus).catch(() => setStatus(null))
-    void api.currentUser().then(setUser).catch(() => setUser(null))
+    void api.currentUser()
+      .then((currentUser) => {
+        setUser(currentUser)
+        void api.myBlogPosts().then(setPosts).catch(() => setPosts([]))
+      })
+      .catch(() => setUser(null))
   }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -30,7 +38,10 @@ export default function App() {
         await api.register(email, displayName, password)
       }
       await api.login(email, password)
-      setUser(await api.currentUser())
+      const currentUser = await api.currentUser()
+      setUser(currentUser)
+      setPosts(await api.myBlogPosts())
+      setMemberView('account')
       setMessage(mode === 'register' ? '账户已创建，登录状态已写入 MySQL。' : '登录成功。')
       event.currentTarget.reset()
     } catch (error) {
@@ -45,7 +56,32 @@ export default function App() {
     try {
       await api.logout()
       setUser(null)
+      setPosts([])
+      setMemberView('account')
       setMessage('已安全退出。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitBlog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setBusy(true)
+    setMessage('')
+
+    try {
+      const created = await api.createBlogPost(
+        String(data.get('title')),
+        String(data.get('summary')),
+        String(data.get('content')),
+      )
+      setPosts((current) => [created, ...current])
+      setMessage(`文章《${created.title}》已写入数据库。`)
+      form.reset()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '文章保存失败，请重试。')
     } finally {
       setBusy(false)
     }
@@ -68,7 +104,7 @@ export default function App() {
           一个刻意保持简单的全栈基线。开发、调试、测试、构建与部署使用同一套可追溯约定。
         </p>
         <div className="stack">
-          {['React 19', 'Spring Boot 4', 'Java 21', 'MySQL 8.4', 'Docker'].map((item) => (
+          {['React 19', 'Spring Boot 4', 'Java 21', 'MySQL 8.x', 'Docker'].map((item) => (
             <span key={item}>{item}</span>
           ))}
         </div>
@@ -92,13 +128,61 @@ export default function App() {
 
         <div className="auth-card">
           {user ? (
-            <div className="signed-in">
-              <div className="avatar">{user.displayName.slice(0, 1).toUpperCase()}</div>
-              <div className="section-label">AUTHENTICATED</div>
-              <h2>{user.displayName}</h2>
-              <p>{user.email}</p>
-              <button onClick={logout} disabled={busy}>退出登录</button>
-            </div>
+            <>
+              <div className="tabs member-tabs" aria-label="登录后菜单">
+                <button
+                  className={memberView === 'account' ? 'active' : ''}
+                  onClick={() => setMemberView('account')}
+                >账户</button>
+                <button
+                  className={memberView === 'editor' ? 'active' : ''}
+                  onClick={() => setMemberView('editor')}
+                >写博文</button>
+              </div>
+
+              {memberView === 'account' ? (
+                <div className="signed-in">
+                  <div className="avatar">{user.displayName.slice(0, 1).toUpperCase()}</div>
+                  <div className="section-label">AUTHENTICATED</div>
+                  <h2>{user.displayName}</h2>
+                  <p>{user.email}</p>
+                  <button onClick={logout} disabled={busy}>退出登录</button>
+                </div>
+              ) : (
+                <div className="blog-editor">
+                  <div className="section-label">NEW BLOG POST</div>
+                  <h2>创建博文</h2>
+                  <form onSubmit={submitBlog}>
+                    <label>
+                      标题
+                      <input name="title" maxLength={200} required placeholder="文章标题" />
+                    </label>
+                    <label>
+                      摘要
+                      <textarea name="summary" maxLength={500} required rows={3} placeholder="用几句话概括文章" />
+                    </label>
+                    <label>
+                      正文
+                      <textarea name="content" maxLength={50000} required rows={10} placeholder="开始写作…" />
+                    </label>
+                    <button className="primary" disabled={busy}>{busy ? '保存中…' : '保存到数据库'}</button>
+                  </form>
+
+                  <div className="post-list">
+                    <div className="section-label">MY POSTS · {posts.length}</div>
+                    {posts.length === 0 ? (
+                      <p className="empty-posts">还没有文章，创建第一篇吧。</p>
+                    ) : posts.map((post) => (
+                      <article key={post.id}>
+                        <h3>{post.title}</h3>
+                        <p>{post.summary}</p>
+                        <time>{new Date(post.createdAt).toLocaleString('zh-CN')}</time>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <>
               <div className="tabs">

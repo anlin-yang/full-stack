@@ -11,6 +11,15 @@ export type CurrentUser = {
   displayName: string
 }
 
+export type BlogPost = {
+  id: number
+  title: string
+  summary: string
+  content: string
+  createdAt: string
+  updatedAt: string
+}
+
 type Problem = {
   detail?: string
   message?: string
@@ -72,6 +81,17 @@ export const api = {
     return request<{ authenticated: boolean }>('/api/auth/logout', {
       method: 'POST',
       headers: csrf,
+    })
+  },
+
+  myBlogPosts: () => request<BlogPost[]>('/api/blog/posts/mine'),
+
+  async createBlogPost(title: string, summary: string, content: string) {
+    const csrf = await csrfHeaders()
+    return request<BlogPost>('/api/blog/posts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...csrf },
+      body: JSON.stringify({ title, summary, content }),
     })
   },
 }

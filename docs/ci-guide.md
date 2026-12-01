@@ -14,14 +14,14 @@ CI 不负责部署生产环境，也不把镜像推送到 ACR。它回答的是�
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [master]
 ```
 
 - 创建 PR、向 PR 分支继续推送、目标分支更新时，GitHub 会运行 PR CI；
-- Commit 进入 `main` 后再次运行 push CI；
+- Commit 进入 `master` 后再次运行 push CI；
 - 普通功能分支仅 `git push`、但没有 PR 时，当前配置不会触发。
 
-PR CI 检查“准备合并的组合”；main CI 检查“最终进入主分支的结果”。两次看似相似，但检查的 Git 引用和时机不同，不能简单视为无意义重复。
+PR CI 检查“准备合并的组合”；master CI 检查“最终进入主分支的结果”。两次看似相似，但检查的 Git 引用和时机不同，不能简单视为无意义重复。
 
 ## 3. GitHub-hosted Runner
 
@@ -39,7 +39,7 @@ PR CI 检查“准备合并的组合”；main CI 检查“最终进入主分支
 
 ```text
                    ┌─ web ──┐
-Pull Request/main ─┤        ├─ images ── CI 成功
+Pull Request/master ─┤        ├─ images ── CI 成功
                    └─ api ──┘
 ```
 
@@ -114,7 +114,7 @@ file: web/Dockerfile
 | 修改生产容器 | 否 | 是 |
 | 使用生产 Secrets | 否 | 是 |
 
-CI 失败时不应进入生产发布。当前 CD 是手动触发，因此操作者应选择已经通过 main CI 的 Commit。
+CI 失败时不应进入生产发布。当前 CD 是手动触发，因此操作者应选择已经通过 master CI 的 Commit。
 
 ## 7. 如何查看结果
 
@@ -156,7 +156,7 @@ CI 失败时不应进入生产发布。当前 CD 是手动触发，因此操作�
 ## 9. 后续改进
 
 - 将 Playwright 关键路径接入 CI；
-- 为 main 设置 Branch protection，要求 CI 必须通过才能合并；
+- 为 master 设置 Branch protection，要求 CI 必须通过才能合并；
 - 增加依赖漏洞和容器镜像扫描；
 - 对 Action 使用固定 Commit SHA，降低供应链风险；
 - 根据测试规模决定是否上传覆盖率或测试报告 Artifact；

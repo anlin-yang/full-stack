@@ -12,7 +12,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
-button, input { font: inherit; }
+button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 
 main {
@@ -77,8 +77,9 @@ li b { color: #555b61; } li em { color: var(--acid); font-style: normal; } li sp
 .tabs button.active { color: #fff; }
 form { display: grid; gap: 22px; }
 label { color: #8f9499; font: 500 11px 'IBM Plex Mono'; display: grid; gap: 9px; }
-input { width: 100%; background: #0c0f13; color: #fff; border: 1px solid #30343a; padding: 14px 15px; outline: none; }
-input:focus { border-color: var(--acid); }
+input, textarea { width: 100%; background: #0c0f13; color: #fff; border: 1px solid #30343a; padding: 14px 15px; outline: none; }
+textarea { resize: vertical; line-height: 1.65; }
+input:focus, textarea:focus { border-color: var(--acid); }
 .primary, .signed-in button { border: 0; background: var(--acid); color: #0a0c10; padding: 15px; font-weight: 800; margin-top: 5px; }
 button:disabled { opacity: .55; cursor: wait; }
 .message { margin-top: 20px; color: #b5b9bc; padding: 12px 14px; border: 1px solid #32373d; font-size: 13px; line-height: 1.6; }
@@ -87,6 +88,15 @@ button:disabled { opacity: .55; cursor: wait; }
 .signed-in h2 { margin-bottom: 8px; }
 .signed-in p { color: var(--muted); margin-bottom: 32px; }
 .signed-in button { width: 100%; }
+.member-tabs { margin-bottom: 30px; }
+.blog-editor h2 { margin-bottom: 28px; }
+.post-list { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 28px; }
+.post-list .section-label { margin-bottom: 18px; }
+.post-list article { border: 1px solid var(--line); padding: 18px; margin-top: 12px; background: #0c0f13; }
+.post-list article h3 { margin: 0 0 9px; font-size: 17px; }
+.post-list article p { color: #9ca1a5; margin: 0 0 12px; line-height: 1.6; }
+.post-list article time { color: #5f656b; font: 10px 'IBM Plex Mono'; }
+.empty-posts { color: var(--muted); font-size: 13px; }
 
 footer { border-top: 1px solid var(--line); padding: 22px clamp(24px, 5vw, 80px); display: flex; gap: 32px; color: #555b61; font: 10px 'IBM Plex Mono'; }
 

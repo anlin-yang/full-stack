@@ -62,6 +62,7 @@ GitHub-hosted Runner
 | 表 | 所有者 | 用途 |
 | --- | --- | --- |
 | `app_user` | 应用业务 | 用户邮箱、显示名称、密码摘要、启用状态和时间字段 |
+| `blog_post` | 应用业务 | 登录用户创建的博客标题、摘要、正文和作者关联 |
 | `SPRING_SESSION` | Spring Session | 登录 Session 主记录、过期时间和用户标识 |
 | `SPRING_SESSION_ATTRIBUTES` | Spring Session | Session 中序列化的属性，与主记录级联删除 |
 | `flyway_schema_history` | Flyway | 记录已执行的迁移版本、校验和与执行结果 |
@@ -76,7 +77,7 @@ CI 分成 `web`、`api` 和 `images` 三个 Job：
 - `api` 执行 Maven `verify`，包含基于 Testcontainers MySQL 的集成测试；
 - `images` 在前两项成功后验证两个生产 Dockerfile 都能构建。
 
-Pull Request 阶段用 CI 在合并前发现问题；提交进入 `main` 后再次运行同一套检查，验证主分支最终状态。CI 中的镜像只构建、不推送，因此不会改变生产环境。
+Pull Request 阶段用 CI 在合并前发现问题；提交进入 `master` 后再次运行同一套检查，验证主分支最终状态。CI 中的镜像只构建、不推送，因此不会改变生产环境。
 
 ### 3.4 准备阿里云运行环境
 
@@ -147,7 +148,7 @@ GitHub Runner 位于阿里云 VPC 外部，所以使用 `ACR_REGISTRY` 公网地
 已完成：
 
 - 本地开发、数据库迁移和最小身份业务；
-- PR/main CI；
+- PR/master CI；
 - ACR 镜像构建、推送和 ECS 内网拉取；
 - ECS Docker Compose 生产运行；
 - RDS 内网连接和 Flyway 迁移；

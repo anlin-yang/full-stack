@@ -66,10 +66,11 @@ jobs:
           DB_URL: ${{ vars.DB_URL }}
           DB_USERNAME: ${{ vars.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SESSION_COOKIE_SECURE: ${{ vars.SESSION_COOKIE_SECURE || 'false' }}
         with:
           host: ${{ vars.ECS_HOST }}
           username: ${{ vars.ECS_USER }}
           key: ${{ secrets.ECS_SSH_KEY }}
-          envs: API_IMAGE,WEB_IMAGE,APP_VERSION,DB_URL,DB_USERNAME,DB_PASSWORD
+          envs: API_IMAGE,WEB_IMAGE,APP_VERSION,DB_URL,DB_USERNAME,DB_PASSWORD,SESSION_COOKIE_SECURE
           script: |
             PROJECT_DIR=/opt/fullstack /opt/fullstack/deploy/scripts/release.sh

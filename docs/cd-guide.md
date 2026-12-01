@@ -2,10 +2,10 @@
 
 ## 1. CD 模式
 
-本项目采用 Continuous Delivery（持续交付），不是每次 main 更新都自动上线的 Continuous Deployment。
+本项目采用 Continuous Delivery（持续交付），不是每次 master 更新都自动上线的 Continuous Deployment。
 
 ```text
-main CI 成功
+master CI 成功
 → 人工在 GitHub Actions 运行 Release production
 → 后续构建、上传、发布和健康检查自动完成
 ```
@@ -17,7 +17,7 @@ main CI 成功
 ## 2. 一次发布的完整路径
 
 ```text
-GitHub main Commit
+GitHub master Commit
   ↓ checkout
 临时 GitHub Runner
   ├─ Buildx 构建 linux/amd64 API 镜像
@@ -102,6 +102,7 @@ ECS 只需要运行部署文件和镜像。长期保留 Git 工作副本会引�
 - `ECS_USER`
 - `DB_URL`
 - `DB_USERNAME`
+- `SESSION_COOKIE_SECURE`（当前 HTTP Demo 为 `false`，HTTPS 后为 `true`）
 
 敏感配置放 Secrets：
 
@@ -113,9 +114,9 @@ ECS 只需要运行部署文件和镜像。长期保留 Git 工作副本会引�
 
 ### 6.2 `.env.production` 如何产生
 
-工作流把镜像地址、版本和数据库配置作为环境变量交给 SSH Action。远程 `release.sh`：
+工作流把镜像地址、版本、数据库配置和 Cookie 安全开关作为环境变量交给 SSH Action。远程 `release.sh`：
 
-1. 检查六个必需值；
+1. 检查必需值，并校验 Cookie 开关只能是 `true` 或 `false`；
 2. 拒绝包含换行的值；
 3. 对 dotenv 特殊字符进行引用；
 4. 在同目录创建权限为 `600` 的临时文件；

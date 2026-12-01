@@ -2,7 +2,7 @@
 
 ## 1. 当前定位
 
-这是一个用于学习并验证完整研发链路的全栈 Demo 基线。当前已经实现身份模块和系统状态纵向切片；未来可以按真实产品需求加入内容、订单、文件、支付等模块，但当前不为假设需求提前建设复杂基础设施。
+这是一个用于学习并验证完整研发链路的全栈 Demo 基线。当前已经实现身份、博客和系统状态纵向切片；未来可以按真实产品需求加入订单、文件、支付等模块，但当前不为假设需求提前建设复杂基础设施。
 
 核心原则：
 
@@ -29,6 +29,7 @@
     │
     └── api 容器（Spring Boot）
         ├── identity 模块
+        ├── blog 模块
         ├── system 状态接口
         ├── MyBatis
         ├── Flyway
@@ -127,6 +128,21 @@ Browser 获取 CSRF token
 
 本项目采用同域 Cookie Session，不使用 JWT。Nginx 将页面和 API 放在同一个 Origin 下，减少 CORS、Cookie 和 CSRF 的额外复杂度。
 
+### 创建博客
+
+```text
+已登录浏览器获取 CSRF token
+→ POST /api/blog/posts
+→ Spring Security 校验 Session 与 CSRF
+→ BlogController / BlogService
+→ 根据登录邮箱查找 author_id
+→ BlogPostMapper
+→ blog_post
+→ 返回创建后的文章并更新“我的文章”列表
+```
+
+未登录用户不能创建或查询自己的博客文章。
+
 ## 7. 后端模块边界
 
 当前模块：
@@ -138,6 +154,11 @@ com.example.fullstack
 │   ├── application     IdentityService、用例和事务
 │   ├── domain          UserAccount
 │   └── infrastructure  UserAccountMapper
+├── blog
+│   ├── api             BlogController、请求/响应对象
+│   ├── application     BlogService
+│   ├── domain          BlogPost
+│   └── infrastructure  BlogPostMapper
 └── shared
     ├── config          SecurityConfig
     ├── infrastructure  SystemMapper
@@ -174,6 +195,19 @@ module/
 - `SPRING_SESSION`：Session 主记录、创建/访问/过期时间和用户名；
 - `SPRING_SESSION_ATTRIBUTES`：Session 属性，以外键关联主表；
 - `flyway_schema_history`：Flyway 已执行迁移的审计记录。
+
+### 业务表 `blog_post`
+
+| 字段 | 含义 |
+| --- | --- |
+| `id` | 博客主键 |
+| `author_id` | 作者，外键关联 `app_user.id` |
+| `title` | 标题，最长 200 字符 |
+| `summary` | 摘要，最长 500 字符 |
+| `content` | 正文，使用 `LONGTEXT` |
+| `created_at` / `updated_at` | 创建和更新时间 |
+
+`(author_id, created_at)` 索引用于按作者倒序查询文章。
 
 为什么需要分表：用户是长期业务实体；Session 是短期登录状态，一个用户可在不同设备产生多条 Session；Session 属性具有一对多结构；迁移历史属于数据库结构管理，生命周期和含义都不同。
 
