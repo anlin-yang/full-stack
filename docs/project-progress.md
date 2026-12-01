@@ -1,199 +1,69 @@
 # 项目进度与恢复指南
 
-> 最后整理日期：2026-11-30
-> 最近一次已验证的 CI：2026-07-30
-> 目标：建立 Java + React 的完整研发流程，并发布一个可通过公网访问的网站 Demo。
+> 最后整理日期：2026-12-01
+>
+> 当前里程碑：本地开发、CI、ACR、ECS、RDS 和自动 CD 已全部跑通。
 
-## 1. 当前结论
+## 1. 当前状态
 
-| 链路 | 状态 | 说明 |
+| 链路 | 状态 | 已验证结果 |
 | --- | --- | --- |
-| 本地开发环境 | 已跑通 | 2026-11-30 重新启动 React/Vite、Spring Boot 和 Docker MySQL，前端代理接口返回 `UP` 和 `databaseReady: true`。 |
-| 最小全栈功能 | 已完成 | 页面可读取系统状态，支持注册、登录、退出和读取当前用户。 |
-| 本地数据库迁移 | 已跑通 | Spring Boot 启动时由 Flyway 管理 MySQL 表结构。 |
-| 自动化测试与构建 | 已跑通 | 前端检查、后端 Testcontainers 集成测试和 Docker 镜像构建均成功。 |
-| GitHub CI | 已跑通 | PR 和合并到 `main` 后的 CI 都曾完整成功。 |
-| 生产发布配置 | 已准备模板 | ACR、ECS、生产 Compose、发布、回滚和冒烟测试脚本已经存在。 |
-| GitHub CD 实际运行 | 尚未跑通 | `Release production` 没有运行记录。 |
-| 公网 Demo | 尚未完成 | 尚未验证公网地址、域名、HTTPS 和生产数据库。 |
+| 本地开发 | 已跑通 | Vite、Spring Boot、Docker MySQL、注册登录和数据库状态正常 |
+| 数据库迁移 | 已跑通 | 本地、Testcontainers、RDS 都能执行 Flyway V1 |
+| GitHub CI | 已跑通 | PR/main 的 `web`、`api`、`images` 成功 |
+| ACR | 已跑通 | API/Web 私有仓库可推送，ECS 可经 VPC 地址拉取 |
+| ECS 生产运行 | 已跑通 | Docker Compose 运行 Web/API，API healthy |
+| RDS | 已跑通 | ECS 内网连接、应用账号授权、应用实际读写正常 |
+| GitHub CD | 已跑通 | 构建、推送、SCP、SSH、配置生成、发布和健康检查成功 |
+| 公网 HTTP Demo | 已跑通 | 页面和系统状态接口可访问 |
+| HTTPS 与域名 | 未完成 | 生产 Cookie 为 Secure，需完成 HTTPS 后验收登录 |
+| 监控和恢复演练 | 未完成 | 已有脚本和设计，尚需真实演练与告警配置 |
 
-“已跑通”表示过去曾实际验证成功，不代表服务现在仍在运行。电脑重启或较长时间未开发后，需要按本文的恢复步骤重新检查。
+“已跑通”表示曾经实际验证，不代表服务在任意时刻都必然在线。恢复工作时仍应按本文检查当前状态。
 
-## 2. 已确定的技术方案
+## 2. 最近一次基线
 
-### 前端
+- 主分支 Commit：`8f47cba7a8ecafbd9a88dc2dbcf8ab4bfe8bb7e9`；
+- 说明：`Automate production deployment to ECS`；
+- [CI 运行记录](https://github.com/anlin-yang/full-stack/actions/runs/46607380769)；
+- [CD 运行记录](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)；
+- 线上状态：`UP`、`databaseReady: true`；
+- 线上版本：与上述 Commit 一致；
+- ECS `.env.production`：自动生成，权限 `600`；
+- GitHub production：8 个 Variables、3 个 Secrets 已配置。
 
-- React 19、TypeScript、Vite；
-- pnpm 管理依赖；
-- Vitest 和 Testing Library 负责当前单元测试；
-- Playwright 已有基础测试文件，但尚未接入 GitHub CI；
-- 本地开发端口为 `5173`；
-- 生产镜像由 Node 构建，再由 Nginx 提供静态页面和反向代理。
+## 3. 当前业务能力
 
-### 后端
-
-- Eclipse Temurin JDK 21；
-- Spring Boot 4 模块化单体；
-- MyBatis 访问数据库；
-- Flyway 管理数据库结构；
-- Cookie Session、Spring Security 和 CSRF；
-- OpenAPI / Swagger UI；
-- 本地开发端口为 `8080`。
-
-### 数据库与容器
-
-- 本地 MySQL 8.4 运行在 Docker Desktop 中；
-- 本地前端和后端直接运行在 macOS 中；
-- Testcontainers 仅在后端集成测试时创建临时 MySQL，测试结束后自动销毁；
-- 前后端都已有多阶段 Dockerfile。
-
-## 3. 本地请求链路
-
-```text
-浏览器 http://localhost:5173
-        ↓
-Vite 开发服务器
-        ↓ /api 代理到 localhost:8080
-Spring Boot API
-        ↓ MyBatis / JDBC
-Docker 中的 MySQL 8.4
-```
-
-Flyway 不是独立服务。它随 Spring Boot 启动，连接 MySQL，检查并执行尚未应用的数据库迁移。
-
-## 4. 已完成的最小业务闭环
-
-仓库目前包含以下纵向链路：
-
-- 前端读取 `/api/system/status`；
-- 后端确认应用和数据库状态；
+- React 页面读取 `/api/system/status`；
 - 用户注册；
 - 用户登录和退出；
-- Session 持久化；
 - 读取当前登录用户；
-- Flyway 创建业务表和 Session 表；
-- MyBatis 读写 MySQL。
+- Spring Security CSRF 防护；
+- Spring Session JDBC 持久化；
+- MyBatis 访问 `app_user`；
+- Flyway 管理身份和 Session 表；
+- 线上接口返回可追踪的 Commit 版本。
 
-本地曾验证前端页面显示“系统与数据库已连接”，后端返回：
+当前仍是身份与基础设施 Demo，不包含内容、订单、支付、OSS 或短信等真实产品模块。
 
-```json
-{
-  "status": "UP",
-  "databaseReady": true,
-  "version": "dev"
-}
-```
+## 4. 恢复本地开发
 
-## 5. CI 当前流程
-
-CI 是 **Continuous Integration（持续集成）**。配置文件是 `.github/workflows/ci.yml`。
-
-触发条件：
-
-- 创建或更新 Pull Request；
-- 提交进入 `main` 分支。
-
-一轮 CI 包含三个 Job：
-
-```text
-                 ┌─ web ──────────────────────────┐
-代码提交或 PR ───┤                                 ├─ images ── CI 成功
-                 └─ api ──────────────────────────┘
-```
-
-### `web`
-
-1. 检出代码；
-2. 安装 pnpm 11.9 和 Node.js 24；
-3. 使用锁文件安装依赖；
-4. 执行 TypeScript 类型检查；
-5. 执行 Vitest 单元测试；
-6. 执行 Vite 生产构建。
-
-### `api`
-
-1. 检出代码；
-2. 安装 Temurin JDK 21；
-3. 执行 Maven `verify`；
-4. Testcontainers 创建临时 MySQL 8.4；
-5. Flyway 从空库执行迁移；
-6. 测试数据库状态、注册、登录和 Session；
-7. 测试结束后销毁临时数据库。
-
-### `images`
-
-`web` 和 `api` 都成功后才执行：
-
-1. 构建后端 Docker 镜像；
-2. 构建前端 Nginx Docker 镜像；
-3. 只验证镜像能够构建，`push: false`，不会发布或部署。
-
-已经实际成功的记录：
-
-- 初始化代码推送到 `main`：CI 成功；
-- PR #1：CI 成功；
-- PR #1 合并到 `main`：CI 成功；
-- 最近一次已验证提交：`8645b22e4657e8fc301326b1c7b10faef056a6db`；
-- 运行记录：https://github.com/anlin-yang/full-stack/actions/runs/30555164994
-
-## 6. CD 当前状态
-
-CD 在本项目中采用 **Continuous Delivery（持续交付）** 模式。生产发布需要在 GitHub Actions 中手动触发 `Release production`，不会在 CI 成功后自动上线。
-
-已经准备的内容：
-
-- `.github/workflows/release.yml`；
-- 前后端生产 Dockerfile；
-- 阿里云 ACR 登录和镜像推送步骤；
-- ECS 上的生产 Docker Compose；
-- ECS 发布脚本；
-- 健康检查和冒烟测试；
-- 回滚脚本；
-- GitHub `production` Environment 设计。
-
-尚未实际验证的内容：
-
-- `Release production` 尚无 GitHub Actions 运行记录；
-- ACR 登录和镜像推送；
-- ECS SSH 连接和容器部署；
-- 生产 MySQL / RDS 连接；
-- 公网访问；
-- 域名、DNS 和 HTTPS；
-- 真实环境的发布后检查与回滚。
-
-因此当前状态是：**CI 已通，CD 只有配置模板，公网 Demo 尚未上线。**
-
-## 7. 下次恢复工作的起点
-
-### 7.1 先同步代码状态
-
-2026-11-30 已从最新 `origin/main` 创建验证分支：
-
-```text
-codex/verify-ci-and-progress
-```
-
-下次开始开发前先检查当前分支和工作区，再同步 `main`：
+先确认仓库状态：
 
 ```bash
 git status
-git fetch origin
 git switch main
 git pull --ff-only origin main
 ```
 
-切换前必须确认工作区没有尚未提交的个人修改。
-
-### 7.2 恢复本地环境
-
-首次或依赖发生变化时：
+首次或依赖变化后：
 
 ```bash
 cp .env.example .env
 make bootstrap
 ```
 
-日常启动使用三个终端：
+日常启动三个进程：
 
 ```bash
 make infra-up
@@ -201,14 +71,14 @@ make dev-api
 make dev-web
 ```
 
-然后检查：
+检查：
 
 - 前端：http://localhost:5173
 - API：http://localhost:8080/api/system/status
 - Swagger：http://localhost:8080/swagger-ui.html
-- 健康检查：http://localhost:8080/actuator/health
+- Actuator：http://localhost:8080/actuator/health
 
-### 7.3 重新验证本地基线
+完整验证：
 
 ```bash
 make test
@@ -216,38 +86,58 @@ make build
 make compose-build
 ```
 
-完成后，在浏览器中验证页面、注册、退出和重新登录。
+## 5. 恢复生产状态检查
 
-### 7.4 继续完成公网 Demo
+先打开 GitHub Actions，查看最近一次 CI/CD 是否成功。然后检查公网状态接口：
 
-需要先明确或准备以下资源：
-
-- 可用的云服务器，现有方案为阿里云 ECS；
-- 生产数据库，现有正式方案为阿里云 RDS MySQL；
-- 阿里云 ACR 镜像仓库；
-- 域名、DNS 和 TLS 证书；
-- GitHub `production` Environment；
-- ACR 与 ECS 所需 GitHub Secrets。
-
-首次公网验收应完成：
-
-```text
-手动触发 Release production
-→ 镜像推送 ACR
-→ ECS 拉取并启动前后端容器
-→ 后端连接生产数据库并执行 Flyway
-→ 健康检查和冒烟测试通过
-→ 通过 HTTPS 公网地址打开页面
-→ 注册、退出、重新登录成功
+```bash
+curl --fail --silent --show-error \
+  http://<ECS 公网地址>/api/system/status
 ```
 
-之后再修改一处可见页面文案，通过“功能分支 → PR → CI → 合并 main → 手动发布”完成第二次发布，证明研发流程可以重复使用。
+需要进入服务器时：
 
-## 8. 关键文档
+```bash
+ssh aliyun-vps
+cd /opt/fullstack/deploy/compose
+docker compose --env-file .env.production -f compose.production.yaml ps
+```
 
-- 技术方案：`全栈技术方案.md`；
-- 本地环境：`docs/local-development.md`；
-- 架构约定：`docs/architecture.md`；
-- 生产部署：`docs/deployment.md`；
-- CI：`.github/workflows/ci.yml`；
-- CD：`.github/workflows/release.yml`。
+不要输出 `.env.production` 全文。查看日志、冒烟测试和回滚命令见 [`deployment.md`](deployment.md)。
+
+## 6. 日常研发流程
+
+```text
+从 main 创建功能分支
+→ 本地开发和测试
+→ push 并创建 Pull Request
+→ 等待 PR CI 通过
+→ review 后合并 main
+→ 等待 main CI 通过
+→ 在 Actions 手动运行 Release production
+→ 验证 Commit 版本、健康和核心功能
+```
+
+CD 不会因为普通 `git push` 自动发布。生产发布需要手动触发，这是当前有意选择的交付控制点。
+
+## 7. 下一阶段建议顺序
+
+1. 配置域名、备案和 HTTPS；
+2. 在 HTTPS 下验收注册、登录、退出和 Session Cookie；
+3. 收紧 RDS 白名单、SSH 和长期凭证；
+4. 配置 ECS/RDS 监控告警和自动备份；
+5. 实际演练一次应用回滚；
+6. 实际演练一次 RDS 恢复；
+7. 开始第一个真实业务模块；
+8. 逐步实现 IaC 和自动化 ECS 迁移。
+
+## 8. 文档入口
+
+- 项目全流程复盘：[`project-retrospective.md`](project-retrospective.md)
+- 系统架构：[`architecture.md`](architecture.md)
+- CI 详解：[`ci-guide.md`](ci-guide.md)
+- CD 详解：[`cd-guide.md`](cd-guide.md)
+- 部署运维：[`deployment.md`](deployment.md)
+- 概念与排错：[`concepts-and-troubleshooting.md`](concepts-and-troubleshooting.md)
+- 本地开发：[`local-development.md`](local-development.md)
+- 高层技术方案：[`../全栈技术方案.md`](../全栈技术方案.md)

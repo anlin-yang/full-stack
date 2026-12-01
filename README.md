@@ -4,7 +4,20 @@
 
 仓库内已经包含一个最小纵向切片：页面读取后端健康状态、注册/登录/退出、读取当前用户，数据由 Flyway 建表并经 MyBatis 写入 MySQL。它不是业务产品模板，而是后续按业务模块扩展的可靠起点。
 
-当前已完成内容、实际验证记录、尚未跑通的环节以及下次恢复工作的入口，见 [`docs/project-progress.md`](docs/project-progress.md)。
+本地开发、GitHub CI、阿里云 ACR、ECS、RDS 和手动触发的自动 CD 已经形成完整闭环。当前公网 HTTP 页面和 API 可用；域名、HTTPS、正式监控告警及恢复演练仍待完成。实际验证记录和恢复入口见 [`docs/project-progress.md`](docs/project-progress.md)。
+
+## 文档导航
+
+| 文档 | 适合解决的问题 |
+| --- | --- |
+| [`docs/project-retrospective.md`](docs/project-retrospective.md) | 项目从技术选型到 CI/CD 跑通的全过程、决策和问题复盘 |
+| [`docs/architecture.md`](docs/architecture.md) | 本地、CI、ACR、ECS、RDS 如何组成完整系统 |
+| [`docs/ci-guide.md`](docs/ci-guide.md) | PR/main 的 `web`、`api`、`images` Job 为什么这样设计 |
+| [`docs/cd-guide.md`](docs/cd-guide.md) | 镜像如何从 Runner 到 ACR，再部署到 ECS |
+| [`docs/deployment.md`](docs/deployment.md) | 发布、验收、日志、回滚、换机和生产检查命令 |
+| [`docs/concepts-and-troubleshooting.md`](docs/concepts-and-troubleshooting.md) | Docker、Compose、SCP、CA、RDS SSL、MySQL Schema 等概念与排错 |
+| [`docs/local-development.md`](docs/local-development.md) | 在开发机安装、启动和调试项目 |
+| [`全栈技术方案.md`](./全栈技术方案.md) | 项目长期技术边界、取舍和演进方向 |
 
 ## 1. 本机要求
 
@@ -68,9 +81,9 @@ make compose-build
 
 ## 4. 部署
 
-生产配置模板位于 [`deploy/compose/compose.production.yaml`](deploy/compose/compose.production.yaml)，部署步骤、ACR Secrets、首次 ECS 初始化、发布和回滚见 [`docs/deployment.md`](docs/deployment.md)。
+生产配置位于 [`deploy/compose/compose.production.yaml`](deploy/compose/compose.production.yaml)。合并进入 `main` 不会自动上线；main CI 通过后，在 GitHub Actions 中手动运行 `Release production`，其余构建、推送、SCP、SSH、配置生成、容器更新和健康检查由工作流完成。具体步骤见 [`docs/deployment.md`](docs/deployment.md)。
 
-首次真实上线前，必须补齐域名备案、TLS 证书、RDS、OSS、ACR、GitHub Environment 审批、监控、告警和备份恢复演练。仓库不会包含任何真实密钥。
+面向真实用户前，必须补齐域名备案、TLS 证书、监控、告警和备份恢复演练，并收紧当前学习环境的网络和凭证策略。仓库不会包含任何真实密钥。
 
 ## 5. 常用命令
 

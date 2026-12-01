@@ -1,147 +1,322 @@
-# 阿里云生产部署
+# 阿里云生产部署与运维手册
 
-## 交付链路
+> 当前状态：2026-12-01 已完成首次 GitHub Actions 自动生产发布。
+>
+> 本文侧重“如何操作和恢复”；实现原理见 [`cd-guide.md`](cd-guide.md)。
 
-```text
-Pull Request
-→ GitHub Actions 完整测试
-→ main 上手动触发 Release production
-→ 构建 api/web 镜像并以 Commit SHA 推送 ACR
-→ GitHub production Environment 人工审批
-→ SSH 到 ECS 执行单实例替换
-→ 就绪检查与冒烟测试
-→ 保留上一版环境文件用于回滚
-```
-
-## 1. 阿里云资源
-
-创建：
-
-- ECS Ubuntu 24.04 LTS，安全组仅开放 22（可信 IP）、80、443；
-- RDS MySQL 8.0，与 ECS 同 VPC，白名单只允许应用内网地址；
-- 两个 OSS Bucket：私有用户文件、公开前端资源（第一阶段可暂不创建后者）；
-- ACR 个人版仓库 `fullstack-api`、`fullstack-web`；
-- 域名、备案、DNS 与 TLS 证书。
-
-RDS 应用账号只授予目标库所需权限，不使用 root。生产首次迁移前先创建空数据库并确认字符集 `utf8mb4`。
-
-## 2. ECS 初始化
-
-只安装 Docker Engine、Compose Plugin、curl 和必要安全更新。ECS 不需要克隆或维护 Git 仓库：GitHub Actions Runner 会先 checkout 触发工作流的提交，再通过 SCP 把该提交中的 `deploy` 目录同步到：
+## 1. 当前交付链路
 
 ```text
-/opt/fullstack/deploy
+Pull Request / main
+→ GitHub Actions CI 完整检查
+→ Actions 中手动运行 Release production
+→ Runner 构建 api/web linux/amd64 镜像
+→ 以 Commit SHA 推送 ACR
+→ Runner 通过 SCP 上传 deploy 目录
+→ Runner 通过 SSH 调用 ECS release.sh
+→ ECS 自动生成 .env.production
+→ ECS 从 ACR VPC 地址拉取镜像
+→ 先更新 API 并等待健康，再更新 Web
+→ 通过 Nginx 入口健康检查
 ```
 
-```text
-GitHub 仓库
-    ↓ actions/checkout
-GitHub-hosted Runner 临时工作目录
-    ↓ appleboy/scp-action（SSH/SCP）
-ECS /opt/fullstack/deploy
-```
+首次成功记录：
 
-SCP 的源端是 GitHub-hosted Runner，不是开发者的本地电脑。这样上传的部署脚本和 Compose 文件与本次构建使用同一个 Commit，ECS 上也不会出现需要手工 `git pull` 的长期工作副本。
+- Commit：`8f47cba7a8ecafbd9a88dc2dbcf8ab4bfe8bb7e9`；
+- [CI](https://github.com/anlin-yang/full-stack/actions/runs/46607380769)；
+- [Release production](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)。
 
-创建仅允许部署所需操作的用户。发布工作流会使用 production Environment 的 Variables 和 Secrets，在 ECS 自动生成权限为 `600` 的 `.env.production`；新机器不需要手工上传该文件。
+## 2. 云资源和职责
 
-该文件只存在于 ECS，不提交 Git。登录 ACR后可手动验证：
+| 资源 | 当前用途 | 关键约束 |
+| --- | --- | --- |
+| ECS Ubuntu 24.04 | 运行 Web/API 容器 | `linux/amd64`、Docker、Compose、2 核 2GB |
+| ACR | 保存 `fullstack-api`、`fullstack-web` 镜像 | 命名空间 `anlin-fullstack`，标签使用 Commit SHA |
+| RDS MySQL 8.0 | 保存生产业务和 Session 数据 | 与 ECS 同地域/VPC，应用使用独立账号 |
+| GitHub production Environment | 保存部署配置来源 | 普通值用 Variables，密码/私钥用 Secrets |
+
+当前未完成：域名、备案、HTTPS、OSS、正式监控告警和备份恢复演练。
+
+## 3. 新 ECS 的前置条件
+
+当前 CD 会上传部署目录并生成 `.env.production`，但还不会自动创建和初始化服务器。新 ECS 需要提前满足：
+
+1. Ubuntu 24.04、`linux/amd64`；
+2. 安装并启动 Docker Engine 与 Docker Compose Plugin；
+3. 安装 curl 和 CA 根证书；
+4. Docker 设置为开机启动；
+5. 与 RDS、ACR VPC 地址处在兼容地域/VPC；
+6. 有 GitHub-hosted Runner 能访问的 SSH 地址；
+7. 部署用户配置与 `ECS_SSH_KEY` 对应的公钥；
+8. 部署用户可以创建 `/opt/fullstack` 并运行 Docker；
+9. 部署用户已登录 ACR VPC Registry，能够拉取私有镜像；
+10. RDS 白名单允许新 ECS 内网 IP；
+11. 安全组开放应用端口 80（未来 443），端口没有被占用；
+12. GitHub `ECS_HOST`、`ECS_USER` 已更新为新机器。
+
+安装结果检查：
 
 ```bash
-docker login registry.cn-beijing.aliyuncs.com
+docker version
+docker compose version
+systemctl is-active docker
+curl --version
 ```
 
-### 新 ECS 当前前置条件
+ACR 拉取能力应使用一个已存在的 SHA 标签验证：
 
-在现阶段的 SSH/SCP 发布方案中，新 ECS 需要提前满足：
+```bash
+docker pull <ACR_VPC>/<namespace>/fullstack-api:<commit-sha>
+docker image inspect <image> --format '{{.Os}}/{{.Architecture}}'
+```
 
-- 使用 `linux/amd64`，并安装、启动 Docker Engine 与 Docker Compose Plugin；
-- 安装 `curl` 和 CA 证书，Docker 服务设置为开机启动；
-- 与 RDS、ACR VPC 地址位于兼容的地域和 VPC 网络中；
-- 拥有可供 GitHub Actions 访问的公网地址，安全组允许发布阶段的 SSH 连接；
-- 部署用户已经配置与 `ECS_SSH_KEY` 对应的 SSH 公钥，并有权运行 Docker、创建 `/opt/fullstack`；
-- 部署用户已经登录 ACR VPC Registry，能够拉取私有镜像；
-- RDS 白名单已经加入新 ECS 的内网 IP；
-- 安全组按需开放应用端口（当前为 `80`，后续 HTTPS 为 `443`），且服务器端口未被其他进程占用；
-- GitHub production Environment 中的 `ECS_HOST`、`ECS_USER` 与新机器一致；
-- GitHub production Environment 的其他 Variables 与 Secrets 已配置完整。
+预期平台为 `linux/amd64`。
 
-RDS 数据独立保存在 RDS 实例中，不随 ECS 迁移；应用容器、部署文件和 `.env.production` 均可由 CD 重新生成。
+## 4. RDS 准备和检查
 
-### 自动化机器迁移目标（待办）
+### 数据库与账号
 
-最终目标是只选择目标环境或触发迁移工作流，无需手工准备新 ECS。后续需要补齐：
+- 创建数据库 `fullstack`；
+- 创建独立应用账号，例如 `fullstack_app`；
+- 只授予目标数据库所需权限；
+- 不在应用中使用高权限管理员账号；
+- 字符集使用 `utf8mb4`。
 
-- 使用 Terraform、阿里云 ROS 或同类 IaC 创建 ECS、网络、安全组和公网入口；
-- 使用 cloud-init 或阿里云运维编排自动安装 Docker、Compose、curl，并创建最小权限部署用户；
-- 自动配置 ACR 拉取凭证，或改用 RAM 角色和短期凭证，避免新机器手工 `docker login`；
-- 自动把新 ECS 加入 RDS 白名单，或使用可随实例迁移的安全组访问方式；
-- 使用固定 EIP、负载均衡或 DNS，避免迁移后人工修改 `ECS_HOST` 和客户端访问地址；
-- 评估使用阿里云云助手、私有 Runner 或 OIDC/RAM，减少公网开放 SSH 和长期 SSH 私钥；
-- 自动执行健康检查、流量切换、失败回滚及旧机器下线；
-- 对迁移流程进行幂等设计和定期演练，并记录恢复时间与验证结果。
+### 网络检查
 
-## 3. GitHub 配置
+RDS 白名单至少允许 ECS 内网 IP。先只验证 DNS 和端口：
 
-建立 `production` Environment，启用 Required reviewers，并添加 Variables 与 Secrets：
+```bash
+rds_host='<RDS 内网域名>'
+getent hosts "$rds_host"
+timeout 5 bash -c "</dev/tcp/$rds_host/3306" \
+  && echo 'RDS 3306 reachable' \
+  || echo 'RDS 3306 unreachable'
+```
 
-| 类型与名称 | 内容 |
+端口可达后再验证认证、授权和目标库。SSL 模式必须与 RDS 实例实际配置一致。当前学习实例未开启 SSL，因此应用 JDBC URL 使用 `sslMode=DISABLED`；真实生产应启用 TLS 并验证证书。
+
+```bash
+mysql \
+  --connect-timeout=5 \
+  --ssl-mode=DISABLED \
+  -h "$rds_host" \
+  -P 3306 \
+  -u fullstack_app \
+  -p \
+  fullstack \
+  -e 'SELECT CURRENT_USER(), DATABASE(), VERSION(); SHOW GRANTS FOR CURRENT_USER(); SHOW TABLES;'
+```
+
+不要把密码直接写进 shell 命令或文档。
+
+## 5. GitHub production Environment
+
+Repository Settings → Environments → `production`。
+
+### Variables
+
+| 名称 | 内容 |
 | --- | --- |
-| Variable `ACR_REGISTRY` | GitHub Actions 推送镜像使用的 ACR 公网地址 |
-| Variable `ACR_PULL_REGISTRY` | ECS 拉取镜像使用的 ACR VPC 地址 |
-| Variable `ACR_NAMESPACE` | ACR 命名空间 |
-| Variable `ACR_USERNAME` | 最小权限镜像推送账号 |
-| `ACR_PASSWORD` | ACR 登录凭证 |
-| Variable `ECS_HOST` | ECS 公网地址 |
-| Variable `ECS_USER` | 部署用户 |
-| `ECS_SSH_KEY` | 专用部署私钥 |
-| Variable `DB_URL` | RDS JDBC 内网地址 |
-| Variable `DB_USERNAME` | RDS 应用账号 |
+| `ACR_REGISTRY` | GitHub Runner 推送使用的 ACR 公网地址 |
+| `ACR_PULL_REGISTRY` | ECS 拉取使用的 ACR VPC 地址 |
+| `ACR_NAMESPACE` | `anlin-fullstack` |
+| `ACR_USERNAME` | ACR 登录用户名 |
+| `ECS_HOST` | ECS 可供 Runner SSH 访问的地址 |
+| `ECS_USER` | 部署用户；当前为 root，后续应改最小权限用户 |
+| `DB_URL` | RDS JDBC 内网 URL |
+| `DB_USERNAME` | RDS 应用账号 |
+
+### Secrets
+
+| 名称 | 内容 |
+| --- | --- |
+| `ACR_PASSWORD` | ACR 登录密码 |
+| `ECS_SSH_KEY` | 与 ECS 公钥匹配的完整部署私钥 |
 | `DB_PASSWORD` | RDS 应用账号密码 |
 
-RDS 密码保存在 production Environment Secret 中，发布时写入 ECS 的 `.env.production`，不会进入 Git 仓库或工作流源码。
+可以按需要为 production 开启 Required reviewers。Secrets 无法读取原值，只能更新；这属于预期安全行为。
 
-## 4. 发布
+## 6. 正常发布
 
-在 GitHub Actions 手动运行 `Release production`，批准 production Environment。镜像只使用 Commit SHA，不使用 `latest`。
+1. 确认目标 Commit 已进入 `main`；
+2. 确认对应 main CI 的 `web`、`api`、`images` 全部成功；
+3. 打开 GitHub Actions；
+4. 选择 `Release production`；
+5. 点击 `Run workflow`，分支选择 `main`；
+6. 如配置审批，完成 production Environment 审批；
+7. 等待 `publish` Job 完成。
 
-服务器端也可手动发布：
+关键步骤应依次成功：
+
+```text
+checkout
+→ setup buildx
+→ login ACR
+→ build/push API
+→ build/push Web
+→ prepare ECS directory
+→ upload deployment files
+→ update and deploy
+```
+
+发布不是从本地电脑执行。关闭开发机不会影响正在运行的 GitHub Workflow。
+
+## 7. 发布后验收
+
+### 公网状态
 
 ```bash
-API_IMAGE=registry.example/fullstack-api:sha \
-WEB_IMAGE=registry.example/fullstack-web:sha \
-APP_VERSION=sha \
+curl --fail --silent --show-error \
+  http://<ECS 公网地址>/api/system/status
+```
+
+检查：
+
+- `status` 为 `UP`；
+- `databaseReady` 为 `true`；
+- `version` 等于本次完整 Commit SHA。
+
+### ECS 容器
+
+```bash
+cd /opt/fullstack/deploy/compose
+
+docker compose \
+  --env-file .env.production \
+  -f compose.production.yaml \
+  ps
+```
+
+预期：
+
+- `fullstack-production-api-1` 为 `Up ... (healthy)`；
+- `fullstack-production-web-1` 为 `Up`；
+- Web 映射宿主机 80；
+- API 只显示容器端口 8080，不映射宿主机公网。
+
+### 配置文件
+
+不要 `cat` 整个生产文件。只查看版本和权限：
+
+```bash
+grep '^APP_VERSION=' .env.production
+stat -c 'mode=%a owner=%U:%G' .env.production
+```
+
+预期权限为 `600`。
+
+### 完整冒烟测试
+
+```bash
+/opt/fullstack/deploy/scripts/smoke-test.sh http://127.0.0.1
+```
+
+它会验证 Actuator、系统状态接口和 React 页面入口。
+
+## 8. 查看日志
+
+```bash
+cd /opt/fullstack/deploy/compose
+
+docker compose \
+  --env-file .env.production \
+  -f compose.production.yaml \
+  logs --tail=200 api web
+```
+
+持续跟踪：
+
+```bash
+docker compose \
+  --env-file .env.production \
+  -f compose.production.yaml \
+  logs -f api web
+```
+
+日志不得复制到公开渠道前不加检查，因为异常栈可能包含地址或业务数据。
+
+## 9. 回滚
+
+发布脚本会在覆盖配置前保存 `.env.previous`。确认新版本有问题后：
+
+```bash
 PROJECT_DIR=/opt/fullstack \
-/opt/fullstack/deploy/scripts/release.sh
+  /opt/fullstack/deploy/scripts/rollback.sh
 ```
 
-脚本先保存旧配置，拉取镜像，替换 API，等待 readiness 通过，再替换 Web 并执行冒烟检查。
+然后重新执行第 7 节验收。
 
-## 5. 回滚
+回滚限制：
 
-```bash
-PROJECT_DIR=/opt/fullstack /opt/fullstack/deploy/scripts/rollback.sh
-```
+- 只恢复上一份镜像和配置；
+- 不撤销 Flyway SQL；
+- 连续多次发布只保留最近一份 `.env.previous`；
+- 数据库破坏性变更必须依赖扩展—收缩策略，而不是寄希望于脚本回滚。
 
-这只回滚应用镜像。Flyway 迁移必须使用扩展—收缩策略保持向后兼容；数据库问题使用向前修复或 RDS 备份恢复，不依赖应用脚本自动撤销 SQL。
+## 10. 常见故障
 
-## 6. HTTPS
+### SSH/SCP 无法连接
 
-当前 Nginx 模板只监听 80，便于本地镜像验证。真实上线前必须在以下方式中选择一种：
+检查 ECS 地址、安全组 22、sshd、用户名、公钥、私钥格式。GitHub-hosted Runner 的出口地址可能变化，不能只按开发者本机 IP 放行。
 
-- 阿里云 ALB/SLB 终止 TLS，再转发到 ECS 80；
-- 在 Nginx 容器挂载证书并增加 443 server；
-- 使用独立的证书自动续期 sidecar。
+### ACR 登录成功但 ECS 拉取失败
 
-未配置 HTTPS 前，不得对真实用户开放登录，因为生产 Session Cookie 强制 `Secure`。
+确认登录的是 VPC Registry 地址、登录用户与执行 Compose 的 Linux 用户相同、镜像 SHA 标签确实存在。
 
-## 7. 上线检查
+### API 不健康
 
-- RDS 自动备份、慢查询与连接告警已开启；
-- ECS CPU、内存、磁盘和 5xx 告警已开启；
-- Docker 日志轮转生效；
-- `/actuator/health` 只暴露总体状态，不泄漏组件详情；
-- 恢复演练已执行并记录；
-- OSS、RAM、ACR 使用最小权限凭证；
-- 域名备案、隐私政策、用户协议和注销流程已完成；
-- 发布后运行 `deploy/scripts/smoke-test.sh https://your-domain`。
+查看 API 日志，并分别检查：RDS DNS/3306、白名单、账号密码、目标数据库、SSL 模式、Flyway 迁移。
+
+### Web 启动后连接重置
+
+容器 `Up` 不等于 Nginx 已立即就绪。当前发布脚本已提供有限重试；仍失败时查看 Web 日志和 80 端口占用。
+
+### `.env.production` 不存在
+
+正常 CD 会自动生成。检查 GitHub production 的 Variables/Secrets 是否齐全，以及 SSH Action 是否成功传递六个运行变量。不要通过提交真实文件解决。
+
+## 11. HTTPS
+
+当前只监听 HTTP 80。生产配置的 Session Cookie 为 `Secure`，因此在没有 HTTPS 时，页面和状态接口可用，但真实登录流程不能作为正式生产验收。
+
+可选路径：
+
+- ALB/SLB 终止 TLS，再转发 ECS 80；
+- Nginx 容器挂载证书并监听 443；
+- 独立证书续期组件。
+
+完成后：
+
+- HTTP 重定向 HTTPS；
+- 只使用域名访问；
+- 验证证书链和自动续期；
+- 重新验收注册、登录、退出和 Session；
+- 冒烟测试改用 `https://`。
+
+## 12. 自动化迁移目标
+
+当前换 ECS 仍需完成第 3 节前置条件。最终目标是只选择目标环境或触发迁移 Workflow，即可完成：
+
+- Terraform/阿里云 ROS 创建 ECS、网络、安全组和公网入口；
+- cloud-init 或运维编排安装 Docker、Compose、curl、CA 并创建部署用户；
+- RAM 角色或短期凭证代替人工 ACR login；
+- 自动维护 RDS 白名单/安全组；
+- EIP、负载均衡或 DNS 避免硬编码 ECS 地址；
+- 云助手、私有 Runner 或 OIDC/RAM 减少公网 SSH 和长期私钥；
+- 自动健康检查、流量切换、失败回滚和旧机器下线；
+- 定期执行可重复的恢复演练。
+
+RDS 数据不随 ECS 迁移；镜像在 ACR，部署文件在 Git，运行配置来自 GitHub Environment，这些分离已经为自动迁移打下基础。
+
+## 13. 上线前检查
+
+- 域名备案、DNS、HTTPS；
+- 收紧 RDS 公网白名单，不使用 `0.0.0.0/0`；
+- SSH 采用最小权限用户和更安全的入口；
+- ACR、RDS、RAM 使用最小权限和可轮换凭证；
+- RDS 自动备份、慢查询、连接数与存储告警；
+- ECS CPU、内存、磁盘、带宽和 5xx 告警；
+- Docker 日志轮转；
+- 备份恢复和应用回滚演练；
+- 隐私政策、用户协议、注销和数据删除流程。
