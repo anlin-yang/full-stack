@@ -49,7 +49,7 @@
   ▼
 GitHub Repository
   ├── CI：测试和镜像构建验证
-  └── Release production（手动）
+  └── Release environment（手动选择目标）
           │
           ▼
    GitHub-hosted Runner

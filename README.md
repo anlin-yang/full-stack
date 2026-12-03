@@ -82,7 +82,7 @@ make compose-build
 
 ## 4. 部署
 
-生产配置位于 [`deploy/compose/compose.production.yaml`](deploy/compose/compose.production.yaml)。合并进入 `master` 不会自动上线；master CI 通过后，在 GitHub Actions 中手动运行 `Release production`，其余构建、推送、SCP、SSH、配置生成、容器更新和健康检查由工作流完成。具体步骤见 [`docs/deployment.md`](docs/deployment.md)。
+生产配置位于 [`deploy/compose/compose.production.yaml`](deploy/compose/compose.production.yaml)。合并进入 `master` 不会自动上线；master CI 通过后，在 GitHub Actions 中手动运行 `Release environment` 并选择目标环境，其余构建、推送、SCP、SSH、配置生成、容器更新和健康检查由工作流完成。具体步骤见 [`docs/deployment.md`](docs/deployment.md)。
 
 面向真实用户前，必须补齐域名备案、TLS 证书、监控、告警和备份恢复演练，并收紧当前学习环境的网络和凭证策略。仓库不会包含任何真实密钥。
 

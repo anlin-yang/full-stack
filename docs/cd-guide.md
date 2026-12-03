@@ -6,11 +6,11 @@
 
 ```text
 master CI 成功
-→ 人工在 GitHub Actions 运行 Release production
+→ 人工在 GitHub Actions 运行 Release environment 并选择目标
 → 后续构建、上传、发布和健康检查自动完成
 ```
 
-手动入口由 `workflow_dispatch` 提供。它让学习和 Demo 阶段保留明确的生产确认点，又避免登录服务器逐条执行发布命令。
+手动入口由 `workflow_dispatch` 提供。触发时可选择 `production` 或 `migration-test` GitHub Environment：前者发布当前生产 ECS，后者用于在不覆盖旧主机配置的情况下验证新 ECS。它让学习和 Demo 阶段保留明确的确认点，又避免登录服务器逐条执行发布命令。
 
 配置文件：[`../.github/workflows/release.yml`](../.github/workflows/release.yml)
 
@@ -148,7 +148,7 @@ ECS 只需要运行部署文件和镜像。长期保留 Git 工作副本会引�
 
 Compose 读取 `.env.production`，解析 `API_IMAGE` 和 `WEB_IMAGE`，从 ACR VPC 地址拉取不可变 SHA 镜像。
 
-ECS 必须预先具有 ACR 拉取凭证。当前凭证由 `docker login` 保存在部署用户的 Docker 配置中；未来应改进为 RAM 角色或短期凭证。
+发布工作流在调用 `release.sh` 前，会使用 GitHub production 中的 `ACR_USERNAME` 和 `ACR_PASSWORD`，通过 `docker login --password-stdin` 自动登录 ECS 所使用的 VPC Registry。新 ECS 不再需要手工登录 ACR。Docker 默认仍会把长期凭证保存在部署用户的 Docker 配置中；未来应改进为 RAM 角色或短期凭证。
 
 ### 7.3 API 优先
 
@@ -201,7 +201,7 @@ PROJECT_DIR=/opt/fullstack /opt/fullstack/deploy/scripts/rollback.sh
 ## 10. 首次自动发布证据
 
 - Commit：`8f47cba7a8ecafbd9a88dc2dbcf8ab4bfe8bb7e9`；
-- [Release production](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)；
+- [Release environment（当时名为 Release production）](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)；
 - `publish` Job 用时约 2 分 27 秒并成功；
 - 公网状态接口返回该 Commit、`UP`、`databaseReady: true`；
 - ECS API 容器状态为 `healthy`；
@@ -211,7 +211,7 @@ PROJECT_DIR=/opt/fullstack /opt/fullstack/deploy/scripts/rollback.sh
 
 - 当前仅 HTTP，而生产 Cookie 设置 `Secure`；完成域名和 HTTPS 后再验收真实登录；
 - GitHub-hosted Runner 出口 IP 会变化，公网 SSH 放行策略仍需改进；
-- ACR 登录凭证是长期凭证；应评估 RAM 角色、OIDC 或短期凭证；
+- ECS 侧 ACR 登录已自动化，但仍使用长期凭证；应评估 RAM 角色、OIDC 或短期凭证；
 - 单 ECS 发布有短暂中断且没有自动流量切换；
 - 自动回滚尚未根据失败直接触发，当前由操作者确认后运行；
 - 机器创建、Docker 安装、RDS 白名单和 ACR 登录尚未 IaC 化；

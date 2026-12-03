@@ -9,7 +9,7 @@
 ```text
 Pull Request / master
 → GitHub Actions CI 完整检查
-→ Actions 中手动运行 Release production
+→ Actions 中手动运行 Release environment 并选择目标
 → Runner 构建 api/web linux/amd64 镜像
 → 以 Commit SHA 推送 ACR
 → Runner 通过 SCP 上传 deploy 目录
@@ -24,7 +24,7 @@ Pull Request / master
 
 - Commit：`8f47cba7a8ecafbd9a88dc2dbcf8ab4bfe8bb7e9`；
 - [CI](https://github.com/anlin-yang/full-stack/actions/runs/46607380769)；
-- [Release production](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)。
+- [Release environment（当时名为 Release production）](https://github.com/anlin-yang/full-stack/actions/runs/46607666535)。
 
 ## 2. 云资源和职责
 
@@ -37,22 +37,66 @@ Pull Request / master
 
 当前未完成：域名、备案、HTTPS、OSS、正式监控告警和备份恢复演练。
 
-## 3. 新 ECS 的前置条件
+## 3. 新 ECS 的初始化
 
-当前 CD 会上传部署目录并生成 `.env.production`，但还不会自动创建和初始化服务器。新 ECS 需要提前满足：
+### 3.1 迁移演练实例
 
-1. Ubuntu 24.04、`linux/amd64`；
-2. 安装并启动 Docker Engine 与 Docker Compose Plugin；
-3. 安装 curl 和 CA 根证书；
-4. Docker 设置为开机启动；
-5. 与 RDS、ACR VPC 地址处在兼容地域/VPC；
-6. 有 GitHub-hosted Runner 能访问的 SSH 地址；
-7. 部署用户配置与 `ECS_SSH_KEY` 对应的公钥；
-8. 部署用户可以创建 `/opt/fullstack` 并运行 Docker；
-9. 部署用户已登录 ACR VPC Registry，能够拉取私有镜像；
-10. RDS 白名单允许新 ECS 内网 IP；
-11. 安全组开放应用端口 80（未来 443），端口没有被占用；
-12. GitHub `ECS_HOST`、`ECS_USER` 已更新为新机器。
+短期迁移演练建议购买按量付费 ECS：与当前生产实例选择相同地域、VPC、交换机、Ubuntu 24.04 和 `linux/amd64` 架构，完成测试后立即释放。停止或关机不等于释放；释放后还要检查独立云盘、EIP 和快照是否残留并继续计费。
+
+测试期间不要立即切换现有生产流量，也不要释放旧 ECS。新机器验证成功后先保留观察窗口，再决定是否切换和下线。
+
+建议的首次演练规格：
+
+| 配置项 | 建议值 | 原因 |
+| --- | --- | --- |
+| 付费类型 | 按量付费 | 测试结束后可立即释放 |
+| 地域/VPC | 与现有 ECS、RDS、ACR 相同 | 复用 VPC 内网连接 |
+| 镜像 | Ubuntu 24.04 64 位 | 与初始化脚本和现有环境一致 |
+| 架构 | x86_64 / amd64 | 与当前 CI 镜像构建目标一致 |
+| 实例规格 | 至少 2 vCPU、2 GiB | API 当前内存上限为 1100 MiB，仍需给系统和 Web 留空间 |
+| 系统盘 | 40 GiB ESSD Entry 或同级 | 足够短期拉取镜像和运行容器 |
+| 公网带宽 | 按使用流量计费，设置较小峰值 | SSH/SCP 需要公网入口，ACR/RDS 走 VPC |
+| 登录方式 | SSH 密钥 | 禁止把密码写入自动化流程 |
+| 自动释放 | 设置预计测试结束时间 | 防止忘记释放导致持续计费 |
+
+首次演练不建议选择抢占式实例；虽然价格可能更低，但可能被系统回收，会把“自动化脚本问题”和“资源被回收问题”混在一起。流程稳定后再用抢占式实例做低成本重复演练。
+
+### 3.2 自动初始化脚本
+
+仓库中的 [`../deploy/scripts/bootstrap-ecs.sh`](../deploy/scripts/bootstrap-ecs.sh) 用于初始化全新的 Ubuntu 24.04 ECS。它会：
+
+- 安装 CA 根证书、curl、Docker Engine、Buildx 和 Compose Plugin；
+- 启用 Docker 开机启动；
+- 创建默认部署用户 `fullstack-deploy`；
+- 安装与 GitHub `ECS_SSH_KEY` 私钥配对的 SSH 公钥；
+- 创建并授权 `/opt/fullstack`；
+- 写入不含密码的初始化标记 `/etc/fullstack/bootstrap.env`。
+
+先把脚本传到新 ECS，再以 root 执行。`DEPLOY_PUBLIC_KEY` 是公钥，不是 GitHub 中的私钥 Secret：
+
+```bash
+scp deploy/scripts/bootstrap-ecs.sh root@<新 ECS 公网地址>:/tmp/
+
+ssh root@<新 ECS 公网地址> \
+  "DEPLOY_PUBLIC_KEY='ssh-rsa AAAA...部署公钥...' \
+   bash /tmp/bootstrap-ecs.sh"
+```
+
+脚本不接收 ACR、RDS 或 GitHub 密码。发布工作流会在每次发布时使用 GitHub Secret，通过 `docker login --password-stdin` 自动完成 ECS 侧 ACR 登录。
+
+当前部署用户属于 `docker` 组，因此能够执行 Compose，但 Docker 组本质上具有 root 等价能力。它实现了账号隔离和禁用密码登录，还不是完整的最小权限边界；后续可继续演进到 rootless Docker、受限 sudo 命令或由系统服务接管部署。
+
+### 3.3 仍需完成的云资源连接
+
+初始化脚本不会修改阿里云控制面。新 ECS 仍需满足：
+
+1. 与 RDS、ACR VPC 地址处在兼容地域/VPC；
+2. 有 GitHub-hosted Runner 能访问的 SSH 地址和安全组规则；
+3. RDS 白名单允许新 ECS 内网 IP；
+4. 安全组开放测试所需的 80 端口（未来为 443），且端口未被占用；
+5. 创建 GitHub `migration-test` Environment，复制 production 的业务配置和 Secret，但将 `ECS_HOST`、`ECS_USER` 指向新机器和 `fullstack-deploy`；
+6. 运行发布工作流时选择 `migration-test`，不要覆盖 `production` 的旧 ECS 地址；
+7. 新机器验收成功并决定正式迁移后，再修改 `production`，确保测试失败时旧 ECS 始终可用。
 
 安装结果检查：
 
@@ -63,7 +107,7 @@ systemctl is-active docker
 curl --version
 ```
 
-ACR 拉取能力应使用一个已存在的 SHA 标签验证：
+首次发布后，可使用一个已存在的 SHA 标签复核 ACR 拉取能力：
 
 ```bash
 docker pull <ACR_VPC>/<namespace>/fullstack-api:<commit-sha>
@@ -143,8 +187,8 @@ Repository Settings → Environments → `production`。
 1. 确认目标 Commit 已进入 `master`；
 2. 确认对应 master CI 的 `web`、`api`、`images` 全部成功；
 3. 打开 GitHub Actions；
-4. 选择 `Release production`；
-5. 点击 `Run workflow`，分支选择 `master`；
+4. 选择 `Release environment`；
+5. 点击 `Run workflow`，分支选择 `master`，部署目标选择 `production`；
 6. 如配置审批，完成 production Environment 审批；
 7. 等待 `publish` Job 完成。
 
@@ -162,6 +206,8 @@ checkout
 ```
 
 发布不是从本地电脑执行。关闭开发机不会影响正在运行的 GitHub Workflow。
+
+迁移演练时部署目标选择 `migration-test`。两个 GitHub Environment 使用独立的 `ECS_HOST` 和 `ECS_USER`，因此测试新 ECS 不会覆盖或停止旧 ECS；镜像、数据库和其他业务配置可以按演练目标决定是否复用。
 
 ## 7. 发布后验收
 
@@ -263,7 +309,7 @@ PROJECT_DIR=/opt/fullstack \
 
 ### ACR 登录成功但 ECS 拉取失败
 
-确认登录的是 VPC Registry 地址、登录用户与执行 Compose 的 Linux 用户相同、镜像 SHA 标签确实存在。
+确认 GitHub 中 `ACR_PULL_REGISTRY` 是 VPC Registry 地址，`ACR_USERNAME`/`ACR_PASSWORD` 有拉取权限，登录用户与执行 Compose 的 Linux 用户相同，并确认镜像 SHA 标签确实存在。
 
 ### API 不健康
 
