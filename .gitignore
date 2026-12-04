@@ -10,8 +10,8 @@
 !.vscode/settings.json
 **/target/
 **/node_modules/
-web/dist/
-web/playwright-report/
-web/test-results/
+clients/apps/admin/dist/
+clients/apps/admin/playwright-report/
+clients/apps/admin/test-results/
 *.tsbuildinfo
 *.log

@@ -105,22 +105,21 @@ https://正式域名
 
 ### 前端标准化目录
 
-- [ ] 评估从当前小型结构演进为按功能组织的目录，例如 `app/`、`features/`、`shared/`、`pages/`。
-- [ ] 将身份和博客 UI/API 分离为独立 Feature，避免 `App.tsx` 持续膨胀。
-- [ ] 统一 API Client、错误模型、请求状态和认证失效处理。
-- [ ] 统一组件、表单、样式变量、响应式布局和可访问性规范。
-- [ ] 约定单元测试、组件测试和 Playwright E2E 的目录与命名。
-- [ ] 在需求增长后再评估路由、状态管理和服务端状态库，不提前堆叠工具。
+- [x] 按 `app/`、`modules/`、`shared/` 分层，并为 system、identity、blog 补齐固定的路由与页面层。
+- [x] 身份和博客 UI/API 已拆分为独立业务域，`App.tsx` 只保留应用装配。
+- [x] 请求统一复用 `@fullstack/api-client` 的 `request` / `csrfHeaders` 底盘。
+- [ ] 继续统一组件、表单、样式变量、响应式布局和可访问性规范。
+- [ ] 扩充组件测试和 Playwright 关键业务路径。
+- [ ] 在需求增长后再评估状态管理和服务端状态库，不提前堆叠工具。
 
-建议研究的目标结构：
+当前结构：
 
 ```text
-web/src/
-├── app/          应用入口、路由和全局 Provider
-├── features/     identity、blog 等业务功能
-├── pages/        页面级组合
-├── shared/       通用 UI、API Client、工具和样式
-└── test/         测试公共设施
+clients/apps/admin/src/
+├── app/          应用入口、路由聚合、布局和全局样式
+├── modules/      system、identity、blog 等业务域
+├── shared/       本端跨模块复用
+└── assets/       图片、字体和图标
 ```
 
 ### 后端标准化目录
@@ -135,7 +134,7 @@ web/src/
 当前建议结构：
 
 ```text
-api/src/main/java/com/example/fullstack/
+server/src/main/java/com/example/fullstack/
 ├── identity/
 ├── blog/
 ├── future-module/

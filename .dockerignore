@@ -4,9 +4,11 @@
 .vscode
 .devcontainer
 .env
-api/target
-web/node_modules
-web/dist
-web/playwright-report
-web/test-results
+.pnpm-store
+server/target
+clients/**/node_modules
+clients/apps/admin/dist
+clients/apps/admin/playwright-report
+clients/apps/admin/test-results
+clients/**/*.tsbuildinfo
 *.log

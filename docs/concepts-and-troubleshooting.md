@@ -20,14 +20,14 @@ Dockerfile 是构建镜像的说明书。多阶段构建可以在较大的构建
 ### Build context 与最后的 `.`
 
 ```bash
-docker buildx build --file web/Dockerfile .
+docker buildx build --file clients/apps/admin/Dockerfile .
 ```
 
-- `--file web/Dockerfile`：选择构建说明书；
+- `--file clients/apps/admin/Dockerfile`：选择构建说明书；
 - 最后的 `.`：把当前目录作为构建上下文；
 - Dockerfile 的 `COPY` 只能读取构建上下文内的文件。
 
-本项目 Web 镜像需要 `web/` 和 `deploy/nginx/`，因此使用仓库根目录；API 只需要 `api/`，因此可以把上下文限制为 `api`。
+本项目 Web 镜像需要 `clients/` workspace 和 `deploy/nginx/`，因此使用仓库根目录；API 只需要 `server/`，因此可以把上下文限制为 `server`。
 
 ### Docker Compose
 

@@ -47,7 +47,7 @@ RDS MySQL（VPC 内网）
 
 ## 4. 镜像构建和版本
 
-API 构建上下文为 `api`。Web 构建上下文是仓库根目录，因为 `web/Dockerfile` 需要同时读取前端源码和 `deploy/nginx/default.conf`。
+API 构建上下文为 `server`。Web 构建上下文是仓库根目录，因为 `clients/apps/admin/Dockerfile` 需要同时读取 pnpm workspace 和 `deploy/nginx/default.conf`。
 
 发布工作流明确设置：
 

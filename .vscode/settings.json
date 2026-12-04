@@ -2,5 +2,5 @@
   "editor.formatOnSave": true,
   "files.eol": "\n",
   "java.configuration.updateBuildConfiguration": "automatic",
-  "typescript.tsdk": "web/node_modules/typescript/lib"
+  "typescript.tsdk": "clients/node_modules/typescript/lib"
 }

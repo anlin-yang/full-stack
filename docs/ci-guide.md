@@ -61,7 +61,7 @@ Pull Request/master ─┤        ├─ images ── CI 成功
 
 1. checkout；
 2. `actions/setup-java` 配置 Temurin JDK 21 和 Maven 缓存；
-3. `./api/mvnw -B -ntp verify`。
+3. `./server/mvnw -B -ntp verify`。
 
 Maven `verify` 不只是编译。它会运行 JUnit 和集成测试。数据库集成测试使用 Testcontainers 创建临时 MySQL，并验证：
 
@@ -75,8 +75,8 @@ Maven `verify` 不只是编译。它会运行 JUnit 和集成测试。数据库�
 `needs: [web, api]` 表示只有前两项全部成功才运行。它会：
 
 - 配置 Docker Buildx；
-- 以 `api` 为上下文构建 API 镜像；
-- 以仓库根目录为上下文、指定 `web/Dockerfile` 构建 Web 镜像；
+- 以 `server` 为上下文构建 API 镜像；
+- 以仓库根目录为上下文、指定 `clients/apps/admin/Dockerfile` 构建 Web 镜像；
 - 使用 GitHub Actions Cache 加速后续构建；
 - 设置 `push: false`，只验证、不发布。
 
@@ -87,19 +87,19 @@ Maven `verify` 不只是编译。它会运行 JUnit 和集成测试。数据库�
 API：
 
 ```yaml
-context: api
+context: server
 ```
 
-`api/Dockerfile` 只需要 `api/pom.xml` 和 `api/src`，所以构建上下文可以限制在 `api`。
+`server/Dockerfile` 只需要后端 Maven 工程，所以构建上下文可以限制在 `server`。
 
 Web：
 
 ```yaml
 context: .
-file: web/Dockerfile
+file: clients/apps/admin/Dockerfile
 ```
 
-这里 `file` 指定要执行的 Dockerfile，最后的 `.`/`context` 指 Docker 构建期间可以读取的文件范围。Web 镜像既需要 `web` 源码，也需要 `deploy/nginx/default.conf`，因此必须使用同时包含二者的仓库根目录。
+这里 `file` 指定要执行的 Dockerfile，最后的 `.`/`context` 指 Docker 构建期间可以读取的文件范围。Web 镜像既需要 `clients` workspace，也需要 `deploy/nginx/default.conf`，因此必须使用同时包含二者的仓库根目录。
 
 构建上下文不是“要执行的文件”，而是发送给 BuildKit 的输入目录。
 

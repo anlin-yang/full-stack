@@ -33,7 +33,7 @@ jobs:
           password: ${{ secrets.ACR_PASSWORD }}
       - uses: docker/build-push-action@v6
         with:
-          context: api
+          context: server
           platforms: linux/amd64
           push: true
           provenance: false
@@ -42,7 +42,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: web/Dockerfile
+          file: clients/apps/admin/Dockerfile
           platforms: linux/amd64
           push: true
           provenance: false

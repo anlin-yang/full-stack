@@ -8,5 +8,5 @@
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
   "forwardPorts": [5173, 8080, 3306],
-  "postCreateCommand": "corepack enable && cd web && pnpm install --frozen-lockfile"
+  "postCreateCommand": "corepack enable && cd clients && pnpm install --frozen-lockfile"
 }

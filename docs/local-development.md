@@ -46,27 +46,27 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```bash
 cp .env.example .env
 corepack enable
-cd web && pnpm install --frozen-lockfile && cd ..
+cd clients && pnpm install --frozen-lockfile && cd ..
 docker compose up -d --wait mysql
 ```
 
 后端：
 
 ```bash
-cd api
+cd server
 ./mvnw spring-boot:run
 ```
 
 前端：
 
 ```bash
-cd web
+cd clients
 pnpm dev
 ```
 
 ## IntelliJ 调试
 
-1. 打开仓库根目录，导入 `api/pom.xml`；
+1. 打开仓库根目录，导入 `server/pom.xml`；
 2. Project SDK 选择 Temurin 21；
 3. 运行 `FullStackApplication`；
 4. 使用默认 `local` Profile；
@@ -78,7 +78,7 @@ pnpm dev
 Vite 默认监听 `5173`，并代理 API 到 `8080`。Chrome DevTools 可直接调试 TypeScript source map。前端测试：
 
 ```bash
-cd web
+cd clients
 pnpm test:watch
 pnpm test:e2e
 ```
@@ -94,5 +94,5 @@ pnpm exec playwright install chromium
 - `Unable to locate a Java Runtime`：尚未安装 JDK，或 `JAVA_HOME` 未指向 21。
 - `Cannot connect to Docker daemon`：Docker Desktop 未启动。
 - `3306 already in use`：本机已有 MySQL；停止它，或修改 `compose.yaml` 的宿主机端口并同步 `DB_URL`。
-- 登录的 POST 返回 403：先调用 `/api/auth/csrf`，并将返回的 header 名称/token 带入请求；仓库内 `web/src/api.ts` 已实现。
+- 登录的 POST 返回 403：先调用 `/api/auth/csrf`，并将返回的 header 名称/token 带入请求；仓库内 `clients/packages/api-client/src/transport.ts` 已实现统一底盘。
 - Testcontainers 跳过或失败：它需要可用的 Docker daemon。
