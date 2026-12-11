@@ -35,7 +35,7 @@ Pull Request / master
 | RDS MySQL 8.0 | 保存生产业务和 Session 数据 | 与 ECS 同地域/VPC，应用使用独立账号 |
 | GitHub production Environment | 保存部署配置来源 | 普通值用 Variables，密码/私钥用 Secrets |
 
-当前未完成：域名、备案、HTTPS、OSS、正式监控告警和备份恢复演练。
+当前未完成：HTTPS 强制跳转与生产 Cookie 验收、OSS、正式监控告警和备份恢复演练。
 
 ## 3. 新 ECS 的初始化
 
@@ -93,7 +93,7 @@ ssh root@<新 ECS 公网地址> \
 1. 与 RDS、ACR VPC 地址处在兼容地域/VPC；
 2. 有 GitHub-hosted Runner 能访问的 SSH 地址和安全组规则；
 3. RDS 白名单允许新 ECS 内网 IP；
-4. 安全组开放测试所需的 80 端口（未来为 443），且端口未被占用；
+4. 安全组开放测试所需的 80、443 端口，且端口未被占用；迁移时还需为新 ECS 签发或安全迁移证书；
 5. 创建 GitHub `migration-test` Environment，复制 production 的业务配置和 Secret，但将 `ECS_HOST`、`ECS_USER` 指向新机器和 `fullstack-deploy`；
 6. 运行发布工作流时选择 `migration-test`，不要覆盖 `production` 的旧 ECS 地址；
 7. 新机器验收成功并决定正式迁移后，再修改 `production`，确保测试失败时旧 ECS 始终可用。
@@ -239,7 +239,7 @@ docker compose \
 
 - `fullstack-production-api-1` 为 `Up ... (healthy)`；
 - `fullstack-production-web-1` 为 `Up`；
-- Web 映射宿主机 80；
+- Web 映射宿主机 80 和 443；
 - API 只显示容器端口 8080，不映射宿主机公网。
 
 ### 配置文件
@@ -325,24 +325,34 @@ PROJECT_DIR=/opt/fullstack \
 
 ## 11. HTTPS
 
-当前只监听 HTTP 80。正式生产设计要求 Session Cookie 为 `Secure`，但在没有 HTTPS 时浏览器无法正常维持这种 Cookie，因此真实登录流程不能使用该设置。
+当前处于 HTTP 与 HTTPS 并行验收阶段：Nginx 同时监听 80 和 443，尚未配置 HTTP 到 HTTPS 的跳转。正式生产设计要求 Session Cookie 为 `Secure`，但在 HTTP 回退通道仍在使用时，先不要修改当前 `SESSION_COOKIE_SECURE=false`。
 
-为验证当前 HTTP Demo，CD 会读取 `SESSION_COOKIE_SECURE`。当前应设为 `false`；HTTPS 完成后必须改回 `true` 并重新发布。
+CD 会读取 `SESSION_COOKIE_SECURE`。等两个域名的 HTTPS、页面及接口都验证通过后，下一阶段再改为 `true` 并重新发布，同时启用 HTTP 到 HTTPS 的跳转。
 
 当前选定 `anlinyang.com`（含 `www.anlinyang.com`）作为本项目入口。证书方案为 Let's Encrypt + ECS 上的 Certbot `webroot`，保留容器内 Nginx。`yanglinn.com` 留给 NAS，不纳入本项目证书。
 
-第一阶段仅准备 HTTP-01 验证通道，不启用 TLS：`release.sh` 创建 ECS 上的 `/opt/fullstack/acme-webroot/.well-known/acme-challenge`；Compose 将整个 webroot 只读挂载到 Web 容器的 `/var/www/certbot`；Nginx 对 `/.well-known/acme-challenge/` 从此目录提供静态文件。此目录是 ECS 运行时数据，不进 Git，也不会被部署文件上传覆盖。将来 Certbot 的 `--webroot-path` 必须指向 ECS 上同一个 `/opt/fullstack/acme-webroot`。
+第一阶段已准备 HTTP-01 验证通道：`release.sh` 创建 ECS 上的 `/opt/fullstack/acme-webroot/.well-known/acme-challenge`；Compose 将整个 webroot 只读挂载到 Web 容器的 `/var/www/certbot`；Nginx 对 `/.well-known/acme-challenge/` 从此目录提供静态文件。此目录是 ECS 运行时数据，不进 Git，也不会被部署文件上传覆盖。Certbot 的 `--webroot-path` 指向 ECS 上同一个 `/opt/fullstack/acme-webroot`。
 
-在申请证书前，先部署包含该通道的 Web 镜像，并用临时、非敏感文件验证两个主机名都能经 HTTP 访问相同路径。验证后删除临时文件。不要在此阶段把 `SESSION_COOKIE_SECURE` 改为 `true`，也不要把 HTTP 全站重定向到 HTTPS。
+已在 ECS 上通过 Certbot 为两个域名签发证书，证书位于 `/etc/letsencrypt/live/anlinyang.com/`。Compose 将整个 `/etc/letsencrypt` 只读挂载到 Web 容器，供 Nginx 加载证书及私钥；此目录不进 Git。发布脚本会在更新 Web 前检查证书存在，并在 API 健康后使用新 Web 镜像运行 `nginx -t`。新 ECS 必须先具备有效证书，否则发布会在替换 Web 前停止。
+
+并行阶段的验收：
+
+```bash
+curl --fail --silent --show-error https://anlinyang.com/api/system/status
+curl --fail --silent --show-error https://www.anlinyang.com/api/system/status
+curl --fail --silent --show-error http://anlinyang.com/api/system/status
+```
+
+前两条应通过可信证书校验并返回 `status=UP`、`databaseReady=true`；第三条在切换跳转前仍应直接返回 HTTP 200。不要使用 `-k` 掩盖证书问题。ECS 安全组还需允许 TCP 443。Certbot 定时器已启用，但 Nginx 证书续期后的自动重载仍需配置与验证。
 
 其他未采用的路径：
 
 - ALB/SLB 终止 TLS，再转发 ECS 80；
-- Nginx 容器挂载证书并监听 443；
 - 独立证书续期组件。
 
 完成后：
 
+- 配置 Certbot 续期后自动重载 Nginx；
 - HTTP 重定向 HTTPS；
 - 只使用域名访问；
 - 验证证书链和自动续期；

@@ -72,12 +72,15 @@ elif [[ -n "${API_IMAGE:-}" || -n "${WEB_IMAGE:-}" || -n "${APP_VERSION:-}" ]]; 
 fi
 
 docker compose --env-file "$env_file" -f "$compose_file" pull
+docker compose --env-file "$env_file" -f "$compose_file" run --rm --no-deps --entrypoint sh web -ec \
+  'test -s /etc/letsencrypt/live/anlinyang.com/fullchain.pem && test -s /etc/letsencrypt/live/anlinyang.com/privkey.pem'
 docker compose --env-file "$env_file" -f "$compose_file" up -d --no-deps api
 
 container_id="$(docker compose --env-file "$env_file" -f "$compose_file" ps -q api)"
 for _ in {1..30}; do
   health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")"
   if [[ "$health" == "healthy" ]]; then
+    docker compose --env-file "$env_file" -f "$compose_file" run --rm --no-deps --entrypoint nginx web -t
     docker compose --env-file "$env_file" -f "$compose_file" up -d --no-deps web
     for _ in {1..15}; do
       if curl --fail --silent http://127.0.0.1/actuator/health >/dev/null; then
