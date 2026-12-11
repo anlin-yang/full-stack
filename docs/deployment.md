@@ -1,6 +1,6 @@
 # 阿里云生产部署与运维手册
 
-> 当前状态：2026-12-01 已完成首次 GitHub Actions 自动生产发布。
+> 当前状态：已完成 GitHub Actions 自动发布、正式域名 HTTPS、HTTP 跳转和证书续期 dry-run。
 >
 > 本文侧重“如何操作和恢复”；实现原理见 [`cd-guide.md`](cd-guide.md)。
 
@@ -35,7 +35,7 @@ Pull Request / master
 | RDS MySQL 8.0 | 保存生产业务和 Session 数据 | 与 ECS 同地域/VPC，应用使用独立账号 |
 | GitHub production Environment | 保存部署配置来源 | 普通值用 Variables，密码/私钥用 Secrets |
 
-当前未完成：HTTPS 登录回归验收、OSS、正式监控告警和备份恢复演练。
+当前未完成：正式监控告警和备份恢复演练。OSS 暂无真实需求，不是当前上线前提。
 
 ## 3. 新 ECS 的初始化
 
@@ -328,6 +328,8 @@ PROJECT_DIR=/opt/fullstack \
 
 Nginx 同时监听 80 和 443：80 仅为 `/.well-known/acme-challenge/` 提供 Certbot HTTP-01 验证，其余请求返回 308 到 `https://anlinyang.com`，保留路径和查询参数；443 提供站点与 API。生产 `SESSION_COOKIE_SECURE=true`，浏览器只会通过 HTTPS 发送 Session Cookie。
 
+网站使用的 ICP 备案号为 `京ICP备2026087399号-1`；前端页脚链接到工信部备案查询系统。`yanglinn.com` 的备案和 NAS 解析属于另一站点，不应把其备案号用于本项目。
+
 当前选定 `anlinyang.com`（含 `www.anlinyang.com`）作为本项目入口。证书方案为 Let's Encrypt + ECS 上的 Certbot `webroot`，保留容器内 Nginx。`yanglinn.com` 留给 NAS，不纳入本项目证书。
 
 第一阶段已准备 HTTP-01 验证通道：`release.sh` 创建 ECS 上的 `/opt/fullstack/acme-webroot/.well-known/acme-challenge`；Compose 将整个 webroot 只读挂载到 Web 容器的 `/var/www/certbot`；Nginx 对 `/.well-known/acme-challenge/` 从此目录提供静态文件。此目录是 ECS 运行时数据，不进 Git，也不会被部署文件上传覆盖。Certbot 的 `--webroot-path` 指向 ECS 上同一个 `/opt/fullstack/acme-webroot`。
@@ -364,10 +366,7 @@ Dry-run 应显示续期模拟成功，hook 的输出应包含 `已为更新后�
 - ALB/SLB 终止 TLS，再转发 ECS 80；
 - 独立证书续期组件。
 
-完成后：
-
-- 只使用域名访问；
-- 重新验收注册、登录、退出和 Session；
+后续持续回归：在正式域名下验证注册、登录、退出、Session、CSRF 和博客写入；证书自动续期的失败告警仍需补齐。
 
 ## 12. 自动化迁移目标
 

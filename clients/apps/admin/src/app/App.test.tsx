@@ -29,6 +29,9 @@ describe('App', () => {
       expect(screen.getByText('系统与数据库已连接')).toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: '创建测试账户' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '京ICP备2026087399号-1' })).toHaveAttribute(
+      'href', 'https://beian.miit.gov.cn/',
+    )
   })
 
   it('lets an authenticated user create a blog post', async () => {

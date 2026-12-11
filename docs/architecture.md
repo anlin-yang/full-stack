@@ -18,7 +18,7 @@
 
 ```text
 互联网浏览器
-    │ HTTP 80（当前；后续 HTTPS 443）
+    │ HTTPS 443（HTTP 80 跳转；ACME 验证路径例外）
     ▼
 阿里云 ECS / Docker Engine
 └── Docker Compose 项目 fullstack-production
@@ -39,7 +39,7 @@
         阿里云 RDS MySQL 8.0
 ```
 
-只有 Web 容器映射宿主机 80 端口。API 的 8080 只暴露给 Docker 内部 `app` 网络，RDS 的 3306 也不通过 ECS 对公网转发。
+只有 Web 容器映射宿主机 80、443 端口。80 端口保留 Certbot HTTP-01 验证路径，其余请求以 308 跳转到 `https://anlinyang.com`；443 端口由 Nginx 使用 Let's Encrypt 证书提供站点和 API。生产 Session Cookie 启用 `Secure`。API 的 8080 只暴露给 Docker 内部 `app` 网络，RDS 的 3306 也不通过 ECS 对公网转发。
 
 ## 3. 交付架构
 

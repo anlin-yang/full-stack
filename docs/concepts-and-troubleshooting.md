@@ -240,7 +240,7 @@ docker compose --env-file .env.production -f compose.production.yaml ps
 
 注册接口已经成功写入 `app_user`，随后登录也在服务端创建了 Session；但生产 Profile 把 Session Cookie 标记为 `Secure`，浏览器通过纯 HTTP 访问时不会正常保存/发送该 Cookie。紧接着调用 `/api/auth/me` 得到 401，页面最终显示“请先登录”，看起来像注册失败。
 
-本地没有问题，是因为 local Profile 的 Cookie `secure=false`。当前 HTTP Demo 通过 `SESSION_COOKIE_SECURE=false` 明确兼容；完成 HTTPS 后必须改为 `true`。这类问题说明“数据库写入成功”“服务端登录成功”和“浏览器持有登录状态”是三段不同链路，应分别验证。
+本地没有问题，是因为 local Profile 的 Cookie `secure=false`。当时的 HTTP Demo 曾以 `SESSION_COOKIE_SECURE=false` 临时兼容；现在生产已经启用 HTTPS 和 `SESSION_COOKIE_SECURE=true`，HTTP 业务请求会跳转到 HTTPS。这类问题说明“数据库写入成功”“服务端登录成功”和“浏览器持有登录状态”是三段不同链路，应分别验证。
 
 ### 网络可达不等于数据库可登录
 
