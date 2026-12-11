@@ -64,4 +64,5 @@ jobs:
           fi
           gh issue create \
             --title "$title" \
+            --assignee "$GITHUB_REPOSITORY_OWNER" \
             --body "$body"
