@@ -343,7 +343,22 @@ curl --fail --silent --show-error https://www.anlinyang.com/api/system/status
 curl --fail --silent --show-error http://anlinyang.com/api/system/status
 ```
 
-前两条应通过可信证书校验并返回 `status=UP`、`databaseReady=true`；第三条在切换跳转前仍应直接返回 HTTP 200。不要使用 `-k` 掩盖证书问题。ECS 安全组还需允许 TCP 443。Certbot 定时器已启用，但 Nginx 证书续期后的自动重载仍需配置与验证。
+前两条应通过可信证书校验并返回 `status=UP`、`databaseReady=true`；第三条在切换跳转前仍应直接返回 HTTP 200。不要使用 `-k` 掩盖证书问题。ECS 安全组还需允许 TCP 443。
+
+Certbot 续期定时器已启用。证书续期成功后，Certbot 会执行 `/etc/letsencrypt/renewal-hooks/deploy/` 中的可执行脚本。仓库中的 [`../deploy/scripts/reload-nginx-after-cert-renewal.sh`](../deploy/scripts/reload-nginx-after-cert-renewal.sh) 仅在本项目证书更新后检查 Nginx 配置，再向运行中的 Web 容器发送 reload；无需重启容器。以 root 在 ECS 上安装 root 所有的副本：
+
+```bash
+install -o root -g root -m 0755 \
+  /opt/fullstack/deploy/scripts/reload-nginx-after-cert-renewal.sh \
+  /etc/letsencrypt/renewal-hooks/deploy/fullstack-nginx.sh
+
+/snap/bin/certbot renew \
+  --cert-name anlinyang.com \
+  --dry-run --run-deploy-hooks \
+  --no-random-sleep-on-renew --non-interactive
+```
+
+Dry-run 应显示续期模拟成功，hook 的输出应包含 `已为更新后的 anlinyang.com 证书重载 Nginx`。此测试重载的是当前有效证书，不会替换为测试证书。迁移至新 ECS 时，除了签发证书，也要安装此 hook 并重复测试；仅安装 Certbot 不足以让已运行的 Nginx 读取续期后的证书。
 
 其他未采用的路径：
 
@@ -352,7 +367,6 @@ curl --fail --silent --show-error http://anlinyang.com/api/system/status
 
 完成后：
 
-- 配置 Certbot 续期后自动重载 Nginx；
 - HTTP 重定向 HTTPS；
 - 只使用域名访问；
 - 验证证书链和自动续期；
