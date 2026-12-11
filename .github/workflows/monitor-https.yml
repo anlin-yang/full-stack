@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Test the alert path without touching the production certificate
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -15,9 +21,15 @@ jobs:
     steps:
       - name: Check HTTPS and certificate lifetime
         id: certificate
+        env:
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure || false }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$SIMULATE_FAILURE" == "true" ]]; then
+            echo 'Simulated failure for alert-path test' >&2
+            exit 1
+          fi
           for host in anlinyang.com www.anlinyang.com; do
             curl --fail --silent --show-error --location \
               --retry 2 --retry-delay 5 --retry-all-errors --max-time 20 \
@@ -34,10 +46,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure || false }}
         shell: bash
         run: |
           set -euo pipefail
           title='Production HTTPS or certificate needs attention'
+          body="The daily HTTPS check failed or a certificate expires within 21 days. Review the [failed workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), the ECS Certbot renewal timer, and the Nginx reload hook. Close this issue after verifying HTTPS and certificate expiry for both domains."
+          if [[ "$SIMULATE_FAILURE" == "true" ]]; then
+            title='TEST: Production HTTPS monitor alert'
+            body="This issue was created by a manual failure simulation; the real certificate was not changed. Review the [test workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), then close this test issue."
+          fi
           existing="$(gh issue list --state open --limit 100 --json number,title \
             --jq ".[] | select(.title == \"$title\") | .number")"
           if [[ -n "$existing" ]]; then
@@ -46,4 +64,4 @@ jobs:
           fi
           gh issue create \
             --title "$title" \
-            --body "The daily HTTPS check failed or a certificate expires within 21 days. Review the [failed workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), the ECS Certbot renewal timer, and the Nginx reload hook. Close this issue after verifying HTTPS and certificate expiry for both domains."
+            --body "$body"
