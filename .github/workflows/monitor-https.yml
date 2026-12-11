@@ -1,0 +1,49 @@
+name: Monitor production HTTPS
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check HTTPS and certificate lifetime
+        id: certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in anlinyang.com www.anlinyang.com; do
+            curl --fail --silent --show-error --location \
+              --retry 2 --retry-delay 5 --retry-all-errors --max-time 20 \
+              --output /dev/null "https://$host/"
+            if ! timeout 20s openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
+              | openssl x509 -noout -checkend 1814400; then
+              echo "$host: certificate is unreadable or expires within 21 days" >&2
+              exit 1
+            fi
+          done
+
+      - name: Open an issue when the check fails
+        if: ${{ failure() && steps.certificate.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title='Production HTTPS or certificate needs attention'
+          existing="$(gh issue list --state open --limit 100 --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number")"
+          if [[ -n "$existing" ]]; then
+            echo "Existing alert issue: #$existing"
+            exit 0
+          fi
+          gh issue create \
+            --title "$title" \
+            --body "The daily HTTPS check failed or a certificate expires within 21 days. Review the [failed workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), the ECS Certbot renewal timer, and the Nginx reload hook. Close this issue after verifying HTTPS and certificate expiry for both domains."

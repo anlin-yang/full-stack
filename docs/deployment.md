@@ -361,12 +361,14 @@ install -o root -g root -m 0755 \
 
 Dry-run 应显示续期模拟成功，hook 的输出应包含 `已为更新后的 anlinyang.com 证书重载 Nginx`。此测试重载的是当前有效证书，不会替换为测试证书。迁移至新 ECS 时，除了签发证书，也要安装此 hook 并重复测试；仅安装 Certbot 不足以让已运行的 Nginx 读取续期后的证书。
 
+仓库的 [`../.github/workflows/monitor-https.yml`](../.github/workflows/monitor-https.yml) 是独立的公网侧检查：每天从 GitHub Runner 访问两个域名，验证 HTTPS 连接和证书在未来 21 天内不会过期；失败时尝试创建一个去重的 GitHub Issue，并保留失败的 Workflow 记录。这不是 Certbot 日志监控：早期某一次续期失败但证书尚有超过 21 天有效期时，不会立即报警。首次合并到默认分支后，应在 Actions 手动运行一次，并确认仓库已启用 Issues、相关人员能收到 Issue 或失败 Workflow 通知；否则不能视为告警链路已验收。检查不需要 ECS 密钥，也不会修改证书或线上服务。
+
 其他未采用的路径：
 
 - ALB/SLB 终止 TLS，再转发 ECS 80；
 - 独立证书续期组件。
 
-后续持续回归：在正式域名下验证注册、登录、退出、Session、CSRF 和博客写入；证书自动续期的失败告警仍需补齐。
+后续持续回归：在正式域名下验证注册、登录、退出、Session、CSRF 和博客写入；公网证书检查需完成首次手动运行与通知验收，ECS 侧 Certbot 续期失败的直接告警仍需补齐。
 
 ## 12. 自动化迁移目标
 
