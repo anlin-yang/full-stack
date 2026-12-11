@@ -45,6 +45,8 @@ services:
         condition: service_healthy
     ports:
       - "80:80"
+    volumes:
+      - ../../acme-webroot:/var/www/certbot:ro
     restart: unless-stopped
     logging:
       driver: json-file

@@ -329,7 +329,13 @@ PROJECT_DIR=/opt/fullstack \
 
 为验证当前 HTTP Demo，CD 会读取 `SESSION_COOKIE_SECURE`。当前应设为 `false`；HTTPS 完成后必须改回 `true` 并重新发布。
 
-可选路径：
+当前选定 `anlinyang.com`（含 `www.anlinyang.com`）作为本项目入口。证书方案为 Let's Encrypt + ECS 上的 Certbot `webroot`，保留容器内 Nginx。`yanglinn.com` 留给 NAS，不纳入本项目证书。
+
+第一阶段仅准备 HTTP-01 验证通道，不启用 TLS：`release.sh` 创建 ECS 上的 `/opt/fullstack/acme-webroot/.well-known/acme-challenge`；Compose 将整个 webroot 只读挂载到 Web 容器的 `/var/www/certbot`；Nginx 对 `/.well-known/acme-challenge/` 从此目录提供静态文件。此目录是 ECS 运行时数据，不进 Git，也不会被部署文件上传覆盖。将来 Certbot 的 `--webroot-path` 必须指向 ECS 上同一个 `/opt/fullstack/acme-webroot`。
+
+在申请证书前，先部署包含该通道的 Web 镜像，并用临时、非敏感文件验证两个主机名都能经 HTTP 访问相同路径。验证后删除临时文件。不要在此阶段把 `SESSION_COOKIE_SECURE` 改为 `true`，也不要把 HTTP 全站重定向到 HTTPS。
+
+其他未采用的路径：
 
 - ALB/SLB 终止 TLS，再转发 ECS 80；
 - Nginx 容器挂载证书并监听 443；

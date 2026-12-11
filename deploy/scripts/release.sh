@@ -49,6 +49,7 @@ for variable_name in "${runtime_variables[@]}"; do
 done
 
 cd "$project_dir"
+install -d -m 0755 "$project_dir/acme-webroot/.well-known/acme-challenge"
 if [[ -f "$env_file" ]]; then
   cp -p "$env_file" "$previous_file"
   chmod 600 "$previous_file"
