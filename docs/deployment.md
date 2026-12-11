@@ -35,7 +35,7 @@ Pull Request / master
 | RDS MySQL 8.0 | 保存生产业务和 Session 数据 | 与 ECS 同地域/VPC，应用使用独立账号 |
 | GitHub production Environment | 保存部署配置来源 | 普通值用 Variables，密码/私钥用 Secrets |
 
-当前未完成：HTTPS 强制跳转与生产 Cookie 验收、OSS、正式监控告警和备份恢复演练。
+当前未完成：HTTPS 登录回归验收、OSS、正式监控告警和备份恢复演练。
 
 ## 3. 新 ECS 的初始化
 
@@ -170,7 +170,7 @@ Repository Settings → Environments → `production`。
 | `ECS_USER` | 部署用户；当前为 root，后续应改最小权限用户 |
 | `DB_URL` | RDS JDBC 内网 URL |
 | `DB_USERNAME` | RDS 应用账号 |
-| `SESSION_COOKIE_SECURE` | 当前 HTTP Demo 为 `false`；启用 HTTPS 后改为 `true` |
+| `SESSION_COOKIE_SECURE` | 生产 HTTPS 为 `true`；禁止在生产关闭 Secure Cookie |
 
 ### Secrets
 
@@ -215,7 +215,7 @@ checkout
 
 ```bash
 curl --fail --silent --show-error \
-  http://<ECS 公网地址>/api/system/status
+  https://anlinyang.com/api/system/status
 ```
 
 检查：
@@ -256,7 +256,8 @@ stat -c 'mode=%a owner=%U:%G' .env.production
 ### 完整冒烟测试
 
 ```bash
-/opt/fullstack/deploy/scripts/smoke-test.sh http://127.0.0.1
+SMOKE_RESOLVE_IP=127.0.0.1 \
+  /opt/fullstack/deploy/scripts/smoke-test.sh https://anlinyang.com
 ```
 
 它会验证 Actuator、系统状态接口和 React 页面入口。
@@ -317,7 +318,7 @@ PROJECT_DIR=/opt/fullstack \
 
 ### Web 启动后连接重置
 
-容器 `Up` 不等于 Nginx 已立即就绪。当前发布脚本已提供有限重试；仍失败时查看 Web 日志和 80 端口占用。
+容器 `Up` 不等于 Nginx 已立即就绪。当前发布脚本已提供有限重试，并通过 HTTPS 域名检查完整入口；仍失败时查看 Web 日志和 80/443 端口占用。
 
 ### `.env.production` 不存在
 
@@ -325,9 +326,7 @@ PROJECT_DIR=/opt/fullstack \
 
 ## 11. HTTPS
 
-当前处于 HTTP 与 HTTPS 并行验收阶段：Nginx 同时监听 80 和 443，尚未配置 HTTP 到 HTTPS 的跳转。正式生产设计要求 Session Cookie 为 `Secure`，但在 HTTP 回退通道仍在使用时，先不要修改当前 `SESSION_COOKIE_SECURE=false`。
-
-CD 会读取 `SESSION_COOKIE_SECURE`。等两个域名的 HTTPS、页面及接口都验证通过后，下一阶段再改为 `true` 并重新发布，同时启用 HTTP 到 HTTPS 的跳转。
+Nginx 同时监听 80 和 443：80 仅为 `/.well-known/acme-challenge/` 提供 Certbot HTTP-01 验证，其余请求返回 308 到 `https://anlinyang.com`，保留路径和查询参数；443 提供站点与 API。生产 `SESSION_COOKIE_SECURE=true`，浏览器只会通过 HTTPS 发送 Session Cookie。
 
 当前选定 `anlinyang.com`（含 `www.anlinyang.com`）作为本项目入口。证书方案为 Let's Encrypt + ECS 上的 Certbot `webroot`，保留容器内 Nginx。`yanglinn.com` 留给 NAS，不纳入本项目证书。
 
@@ -335,15 +334,15 @@ CD 会读取 `SESSION_COOKIE_SECURE`。等两个域名的 HTTPS、页面及接�
 
 已在 ECS 上通过 Certbot 为两个域名签发证书，证书位于 `/etc/letsencrypt/live/anlinyang.com/`。Compose 将整个 `/etc/letsencrypt` 只读挂载到 Web 容器，供 Nginx 加载证书及私钥；此目录不进 Git。发布脚本会在更新 Web 前检查证书存在，并在 API 健康后使用新 Web 镜像运行 `nginx -t`。新 ECS 必须先具备有效证书，否则发布会在替换 Web 前停止。
 
-并行阶段的验收：
+HTTPS 和跳转的验收：
 
 ```bash
 curl --fail --silent --show-error https://anlinyang.com/api/system/status
 curl --fail --silent --show-error https://www.anlinyang.com/api/system/status
-curl --fail --silent --show-error http://anlinyang.com/api/system/status
+curl --head http://anlinyang.com/api/system/status
 ```
 
-前两条应通过可信证书校验并返回 `status=UP`、`databaseReady=true`；第三条在切换跳转前仍应直接返回 HTTP 200。不要使用 `-k` 掩盖证书问题。ECS 安全组还需允许 TCP 443。
+前两条应通过可信证书校验并返回 `status=UP`、`databaseReady=true`；第三条应返回 308，`Location` 指向 `https://anlinyang.com/api/system/status`。不要使用 `-k` 掩盖证书问题。ECS 安全组需允许 TCP 80（证书续期）和 443。
 
 Certbot 续期定时器已启用。证书续期成功后，Certbot 会执行 `/etc/letsencrypt/renewal-hooks/deploy/` 中的可执行脚本。仓库中的 [`../deploy/scripts/reload-nginx-after-cert-renewal.sh`](../deploy/scripts/reload-nginx-after-cert-renewal.sh) 仅在本项目证书更新后检查 Nginx 配置，再向运行中的 Web 容器发送 reload；无需重启容器。以 root 在 ECS 上安装 root 所有的副本：
 
@@ -367,11 +366,8 @@ Dry-run 应显示续期模拟成功，hook 的输出应包含 `已为更新后�
 
 完成后：
 
-- HTTP 重定向 HTTPS；
 - 只使用域名访问；
-- 验证证书链和自动续期；
 - 重新验收注册、登录、退出和 Session；
-- 冒烟测试改用 `https://`。
 
 ## 12. 自动化迁移目标
 

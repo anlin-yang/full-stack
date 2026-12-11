@@ -34,7 +34,7 @@ render_env_file() {
   chmod 600 "$env_file"
 }
 
-SESSION_COOKIE_SECURE="${SESSION_COOKIE_SECURE:-false}"
+SESSION_COOKIE_SECURE="${SESSION_COOKIE_SECURE:-true}"
 if [[ "$SESSION_COOKIE_SECURE" != "true" && "$SESSION_COOKIE_SECURE" != "false" ]]; then
   echo "SESSION_COOKIE_SECURE 必须是 true 或 false" >&2
   exit 1
@@ -83,7 +83,9 @@ for _ in {1..30}; do
     docker compose --env-file "$env_file" -f "$compose_file" run --rm --no-deps --entrypoint nginx web -t
     docker compose --env-file "$env_file" -f "$compose_file" up -d --no-deps web
     for _ in {1..15}; do
-      if curl --fail --silent http://127.0.0.1/actuator/health >/dev/null; then
+      if curl --fail --silent --show-error --noproxy '*' \
+        --resolve anlinyang.com:443:127.0.0.1 \
+        --max-time 5 https://anlinyang.com/actuator/health >/dev/null; then
         echo "发布成功：$(grep '^APP_VERSION=' "$env_file")"
         exit 0
       fi

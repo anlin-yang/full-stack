@@ -78,7 +78,7 @@ jobs:
           DB_URL: ${{ vars.DB_URL }}
           DB_USERNAME: ${{ vars.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          SESSION_COOKIE_SECURE: ${{ vars.SESSION_COOKIE_SECURE || 'false' }}
+          SESSION_COOKIE_SECURE: ${{ vars.SESSION_COOKIE_SECURE || 'true' }}
         with:
           host: ${{ vars.ECS_HOST }}
           username: ${{ vars.ECS_USER }}

@@ -102,7 +102,7 @@ ECS 只需要运行部署文件和镜像。长期保留 Git 工作副本会引�
 - `ECS_USER`
 - `DB_URL`
 - `DB_USERNAME`
-- `SESSION_COOKIE_SECURE`（当前 HTTP Demo 为 `false`，HTTPS 后为 `true`）
+- `SESSION_COOKIE_SECURE`（生产 HTTPS 必须为 `true`）
 
 敏感配置放 Secrets：
 
@@ -158,7 +158,7 @@ Compose 读取 `.env.production`，解析 `API_IMAGE` 和 `WEB_IMAGE`，从 ACR 
 
 ### 7.4 Web 和入口检查
 
-Web 启动后，脚本通过 `http://127.0.0.1/actuator/health` 检查完整入口链路：
+Web 启动后，脚本通过 `https://anlinyang.com/actuator/health`（在 ECS 上解析到本机）检查完整入口链路：
 
 ```text
 curl → ECS:80 → Nginx web 容器 → api:8080 → Actuator
@@ -209,7 +209,7 @@ PROJECT_DIR=/opt/fullstack /opt/fullstack/deploy/scripts/rollback.sh
 
 ## 11. 当前限制和下一步
 
-- 当前仅 HTTP，而生产 Cookie 设置 `Secure`；完成域名和 HTTPS 后再验收真实登录；
+- HTTPS 下持续回归验收注册、登录、退出和 Session Cookie；
 - GitHub-hosted Runner 出口 IP 会变化，公网 SSH 放行策略仍需改进；
 - ECS 侧 ACR 登录已自动化，但仍使用长期凭证；应评估 RAM 角色、OIDC 或短期凭证；
 - 单 ECS 发布有短暂中断且没有自动流量切换；
